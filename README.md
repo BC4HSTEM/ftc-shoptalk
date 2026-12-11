@@ -4,7 +4,9 @@
 
 Built by **Partytime ^s (FTC #14169)** for our own team, and made so **any club can fork it**. Your design process, robots, timers and plug-ins all live in one config file.
 
-> 🚧 **v1 in progress.** Milestone 1 (config, presets, app shell, deploy) is done. Next: the capture screen.
+> 🚧 **v1 in progress.**
+> - Done: milestone 1 (config, presets, deploy) and milestone 2 (capture app: QR deep links, hold-to-talk, photos, offline queue, installable).
+> - Next: sign-in, then on-device transcription.
 
 ## Why
 End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice, recorded right after a test, captures far more than a form filled in at 7 pm.
@@ -30,6 +32,18 @@ End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice
 
    Or, from your fork: `npx wrangler login && npm run deploy`. The database is created automatically.
 
+### Photos (optional storage)
+Photos are stored in Cloudflare **R2**, which needs a payment method on your Cloudflare account. The free allowance is 10 GB, far more than a team uses in a season.
+- **Without R2:** photos stay on the builder's phone, and the app marks them "stored on this phone".
+- **To turn it on:**
+```bash
+npx wrangler r2 bucket create shoptalk-media
+# then uncomment the "r2_buckets" line in wrangler.jsonc and deploy again
+```
+
+### QR labels
+Open `/admin/qr` on your deployed site and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
+
 ### Secrets
 API keys and webhook URLs **never** go in the config file. The config names a secret (for example `"webhookSecret": "DISCORD_WEBHOOK_URL"`), and you set its value once:
 ```bash
@@ -43,6 +57,13 @@ If someone pastes a real URL or key into the config, the check refuses it.
 - Uploaded audio is deleted right after transcription (`audioRetentionHours: 0`), and photos expire after `photoRetentionDays`.
 - Follow your program's youth-protection and media policies.
 
+## Using it at practice
+1. Scan the QR label on the robot, or open ShopTalk from the home screen.
+2. Tap your name, which is remembered on that phone.
+3. Pick the **step** (P, A, R, T or Y). The coaching questions appear.
+4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos or a typed note if you like.
+5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
+
 ## Plug-ins
 | Kind | Built in (✅ ready · 🚧 planned) |
 |---|---|
@@ -51,6 +72,29 @@ If someone pastes a real URL or key into the config, the check refuses it.
 | Summarize | ✅ none (raw transcript) · 🚧 Claude / OpenAI with your own key |
 | Sources | 🚧 GitHub commits (PARTY-formatted) |
 | Deliver | 🚧 Google Docs (tab per robot) · 🚧 Discord · 🚧 Slack · 🚧 BAND · 🚧 Markdown |
+| Photo storage | ✅ Cloudflare R2 (optional) · ✅ on the phone |
+
+## Status
+| Milestone | What | State |
+|---|---|---|
+| 1 | Team config, presets, deploy button | ✅ |
+| 2 | Capture app: QR deep links, hold-to-talk, photos, offline queue, installable | ✅ |
+| 3 | Sign-in: Google (domain), join code + roster | 🚧 |
+| 4 | On-device Whisper, plus your-own-key fallback | 🚧 |
+| 5 | Claude summarizer → step prompts | 🚧 |
+| 6 | Nightly digest → Google Docs, Discord | 🚧 |
+| 7 | GitHub commits as a source | 🚧 |
+| 8 | Checkpoint timers | 🚧 |
+| 9 | BAND sign-in and posting (spike) | 🚧 |
+| 10 | **Station mode** | 🚧 planned |
+
+### Planned: Station mode
+For catching what nobody stopped to record:
+- **A station phone per table.** An old phone or tablet sits at each robot or subsystem table and records in short chunks tagged with that station.
+- **Anonymous speaker labels.** Transcripts say "Speaker 1" and "Speaker 2", never who someone is by voice. Names appear only from sign-in or when people say them out loud.
+- **A shop-hub transcriber.** An old laptop or Mac mini on the shop network runs Whisper and speaker separation for free, so audio never leaves the building. Cloud transcription is used only when `cloudAiAllowed` is on.
+- **No voiceprints.** ShopTalk will never build voice profiles of students.
+- **Short retention, with consent.** Raw audio is deleted after transcription, and transcripts expire within days. Recording-in-progress signs and parent consent are required.
 
 ## Develop
 ```bash
