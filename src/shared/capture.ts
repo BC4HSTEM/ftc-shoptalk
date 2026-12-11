@@ -1,0 +1,85 @@
+/**
+ * A capture: one voice note, photos and/or typed note sent from a phone.
+ * The phone creates the id, so retrying an upload after being offline never makes duplicates.
+ */
+import { z } from 'zod';
+import type { ResolvedConfig } from './config/schema';
+
+export const CaptureSchema = z.object({
+  id: z.uuid(),
+  robotId: z.string().min(1),
+  subsystemId: z.string().min(1).optional(),
+  stepId: z.string().min(1),
+  author: z.string().trim().min(1).max(60),
+  /** ISO 8601 time on the phone when the capture was made. */
+  capturedAt: z.iso.datetime({ offset: true }),
+  note: z.string().max(4000).optional(),
+  hasAudio: z.boolean(),
+  photoCount: z.number().int().min(0).max(10),
+});
+export type Capture = z.infer<typeof CaptureSchema>;
+
+/** Practice day (YYYY-MM-DD) in the team's time zone. 11:30pm and 12:30am are different sessions. */
+export function sessionDate(isoTime: string, timeZone: string): string {
+  // en-CA formats dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(isoTime),
+  );
+}
+
+export type CaptureRow = {
+  id: string;
+  robot_id: string;
+  subsystem_id: string | null;
+  step_id: string;
+  author: string;
+  captured_at: string;
+  session_date: string;
+  note: string | null;
+  has_audio: number;
+  photo_count: number;
+};
+
+/** Validate a raw request body against the schema AND the team config. Pure, so it is easy to test. */
+export function parseCapture(
+  body: unknown,
+  config: ResolvedConfig,
+): { ok: true; capture: Capture; row: CaptureRow } | { ok: false; errors: string[] } {
+  const parsed = CaptureSchema.safeParse(body);
+  if (!parsed.success) {
+    return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`) };
+  }
+  const c = parsed.data;
+  const errors: string[] = [];
+  if (!config.robots.some((r) => r.id === c.robotId)) errors.push(`robotId: unknown robot "${c.robotId}"`);
+  if (!config.process.steps.some((s) => s.id === c.stepId)) errors.push(`stepId: unknown step "${c.stepId}"`);
+  if (c.subsystemId) {
+    const sub = config.subsystems.find((s) => s.id === c.subsystemId);
+    if (!sub) errors.push(`subsystemId: unknown subsystem "${c.subsystemId}"`);
+    else if (sub.robots && !sub.robots.includes(c.robotId)) {
+      errors.push(`subsystemId: "${c.subsystemId}" is not on robot "${c.robotId}"`);
+    }
+  }
+  if (c.photoCount > config.capture.maxPhotos) errors.push(`photoCount: at most ${config.capture.maxPhotos} photos`);
+  if (!c.hasAudio && c.photoCount === 0 && !c.note?.trim()) errors.push('Empty capture: add a voice note, photo or note');
+  if (errors.length) return { ok: false, errors };
+
+  return {
+    ok: true,
+    capture: c,
+    row: {
+      id: c.id,
+      robot_id: c.robotId,
+      subsystem_id: c.subsystemId ?? null,
+      step_id: c.stepId,
+      author: c.author,
+      captured_at: c.capturedAt,
+      session_date: sessionDate(c.capturedAt, config.team.timezone),
+      note: c.note?.trim() || null,
+      has_audio: c.hasAudio ? 1 : 0,
+      photo_count: c.photoCount,
+    },
+  };
+}
+
+export const isSessionDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
