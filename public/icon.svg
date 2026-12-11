@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#111a2e"/>
+  <!-- five step tiles: P A R T Y colors -->
+  <rect x="56"  y="392" width="72" height="72" rx="12" fill="#ff8a3d"/>
+  <rect x="140" y="392" width="72" height="72" rx="12" fill="#3ddc97"/>
+  <rect x="224" y="392" width="72" height="72" rx="12" fill="#ffd23f"/>
+  <rect x="308" y="392" width="72" height="72" rx="12" fill="#4cc9f0"/>
+  <rect x="392" y="392" width="72" height="72" rx="12" fill="#f05bb5"/>
+  <!-- microphone -->
+  <rect x="196" y="64" width="120" height="208" rx="60" fill="#e6ecf7"/>
+  <path d="M152 200 v16 a104 104 0 0 0 208 0 v-16" fill="none" stroke="#e6ecf7" stroke-width="24" stroke-linecap="round"/>
+  <line x1="256" y1="320" x2="256" y2="364" stroke="#e6ecf7" stroke-width="24" stroke-linecap="round"/>
+</svg>
