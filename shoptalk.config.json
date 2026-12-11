@@ -1,0 +1,37 @@
+{
+  "$schema": "./shoptalk.schema.json",
+  "team": {
+    "name": "Partytime ^s",
+    "number": "14169",
+    "program": "FTC",
+    "timezone": "America/New_York"
+  },
+  "process": "party",
+  "robots": [
+    { "id": "mentors", "name": "Mentor Bot", "color": "#8a96ad" },
+    { "id": "orange", "name": "Orange Bot", "color": "#ff8a3d" },
+    { "id": "green", "name": "Green Bot", "color": "#3ddc97" }
+  ],
+  "subsystems": [
+    { "id": "drivetrain", "name": "Drivetrain" },
+    { "id": "intake", "name": "Intake" },
+    { "id": "launcher", "name": "Launcher" },
+    { "id": "feeder", "name": "Feeder" },
+    { "id": "pusher", "name": "Pusher" },
+    { "id": "turret", "name": "Turret" },
+    { "id": "autonomous", "name": "Autonomous" },
+    { "id": "software", "name": "Software" },
+    { "id": "strategy", "name": "Strategy" }
+  ],
+  "timers": { "checkpointMinutes": 45, "practiceSchedule": [] },
+  "capture": { "maxVoiceSeconds": 90, "maxPhotos": 4 },
+  "privacy": { "cloudAiAllowed": false, "audioRetentionHours": 0, "photoRetentionDays": 30 },
+  "digest": { "time": "21:00" },
+  "plugins": {
+    "auth": [{ "type": "join-code" }],
+    "transcriber": { "type": "browser-whisper", "model": "whisper-base.en" },
+    "summarizer": { "type": "none" },
+    "sources": [],
+    "deliveries": [{ "type": "markdown" }]
+  }
+}

@@ -1,0 +1,763 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "team": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "number": {
+          "type": "string"
+        },
+        "program": {
+          "default": "FTC",
+          "type": "string",
+          "enum": [
+            "FTC",
+            "FRC",
+            "FLL",
+            "VEX",
+            "other"
+          ]
+        },
+        "timezone": {
+          "default": "America/New_York",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "process": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tagline": {
+              "type": "string"
+            },
+            "loopLabel": {
+              "default": "ITERATE",
+              "type": "string"
+            },
+            "steps": {
+              "minItems": 2,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "letter": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9]$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "prompts": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]*$"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "hint": {
+                          "type": "string"
+                        },
+                        "required": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "letter",
+                  "name",
+                  "color",
+                  "description",
+                  "prompts"
+                ]
+              }
+            },
+            "rootCause": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "step": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                },
+                "whyCount": {
+                  "default": 5,
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 10
+                }
+              },
+              "required": [
+                "label",
+                "step"
+              ]
+            }
+          },
+          "required": [
+            "title",
+            "steps"
+          ]
+        }
+      ]
+    },
+    "robots": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ]
+      }
+    },
+    "subsystems": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "robots": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "timers": {
+      "default": {
+        "checkpointMinutes": 45,
+        "practiceSchedule": []
+      },
+      "type": "object",
+      "properties": {
+        "checkpointMinutes": {
+          "default": 45,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 180
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "practiceSchedule": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": "string",
+                "enum": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri",
+                  "sat",
+                  "sun"
+                ]
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              }
+            },
+            "required": [
+              "day",
+              "start",
+              "end"
+            ]
+          }
+        }
+      }
+    },
+    "capture": {
+      "default": {
+        "maxVoiceSeconds": 90,
+        "maxPhotos": 4
+      },
+      "type": "object",
+      "properties": {
+        "maxVoiceSeconds": {
+          "default": 90,
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 300
+        },
+        "maxPhotos": {
+          "default": 4,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      }
+    },
+    "privacy": {
+      "default": {
+        "cloudAiAllowed": false,
+        "audioRetentionHours": 0,
+        "photoRetentionDays": 30
+      },
+      "type": "object",
+      "properties": {
+        "cloudAiAllowed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "audioRetentionHours": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 720
+        },
+        "photoRetentionDays": {
+          "default": 30,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      }
+    },
+    "digest": {
+      "default": {
+        "time": "21:00"
+      },
+      "type": "object",
+      "properties": {
+        "time": {
+          "default": "21:00",
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        }
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "properties": {
+        "auth": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "google"
+                  },
+                  "allowedDomains": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 3
+                    }
+                  },
+                  "clientIdSecret": {
+                    "default": "GOOGLE_CLIENT_ID",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "allowedDomains"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "join-code"
+                  },
+                  "codeSecret": {
+                    "default": "JOIN_CODE",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "band"
+                  },
+                  "clientIdSecret": {
+                    "default": "BAND_CLIENT_ID",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        },
+        "transcriber": {
+          "default": {
+            "type": "browser-whisper",
+            "model": "whisper-base.en"
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "browser-whisper"
+                },
+                "model": {
+                  "default": "whisper-base.en",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "openai"
+                },
+                "model": {
+                  "default": "whisper-1",
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "OPENAI_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "groq"
+                },
+                "model": {
+                  "default": "whisper-large-v3-turbo",
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "GROQ_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          ]
+        },
+        "transcriberFallback": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "browser-whisper"
+                },
+                "model": {
+                  "default": "whisper-base.en",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "openai"
+                },
+                "model": {
+                  "default": "whisper-1",
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "OPENAI_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "groq"
+                },
+                "model": {
+                  "default": "whisper-large-v3-turbo",
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "GROQ_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          ]
+        },
+        "summarizer": {
+          "default": {
+            "type": "none"
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "none"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "anthropic"
+                },
+                "model": {
+                  "default": "claude-haiku-5-5",
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "ANTHROPIC_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "openai"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "apiKeySecret": {
+                  "default": "OPENAI_API_KEY",
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "required": [
+                "type",
+                "model"
+              ]
+            }
+          ]
+        },
+        "sources": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "github"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^[\\w.-]+\\/[\\w.-]+$"
+                  },
+                  "branches": {
+                    "default": [
+                      "main",
+                      "bots/**"
+                    ],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "branchRobots": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    }
+                  },
+                  "tokenSecret": {
+                    "default": "GITHUB_TOKEN",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "repo"
+                ]
+              }
+            ]
+          }
+        },
+        "deliveries": {
+          "default": [
+            {
+              "type": "markdown"
+            }
+          ],
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "google-docs"
+                  },
+                  "documentId": {
+                    "type": "string",
+                    "minLength": 10
+                  },
+                  "robotTabs": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "defaultTabId": {
+                    "type": "string"
+                  },
+                  "serviceAccountSecret": {
+                    "default": "GOOGLE_SERVICE_ACCOUNT",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "documentId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "discord"
+                  },
+                  "webhookSecret": {
+                    "default": "DISCORD_WEBHOOK_URL",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "slack"
+                  },
+                  "webhookSecret": {
+                    "default": "SLACK_WEBHOOK_URL",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "band"
+                  },
+                  "bandKeySecret": {
+                    "default": "BAND_KEY",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "tokenSecret": {
+                    "default": "BAND_ACCESS_TOKEN",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "markdown"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "auth"
+      ]
+    }
+  },
+  "required": [
+    "team",
+    "process",
+    "robots",
+    "plugins"
+  ]
+}

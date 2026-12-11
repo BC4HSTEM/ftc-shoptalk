@@ -1,0 +1,38 @@
+{
+  "name": "ftc-shoptalk",
+  "version": "0.1.0",
+  "description": "Voice-and-photo build log for robotics teams, delivered to your engineering notebook.",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"wrangler dev\" \"vite\"",
+    "build": "vite build",
+    "preview": "npm run build && wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check-config": "tsx scripts/check-config.ts",
+    "schema": "tsx scripts/gen-schema.ts",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "npm run check-config && npm run build && wrangler deploy && wrangler d1 migrations apply DB --remote"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "hono": "^5.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  },
+  "private": true
+}

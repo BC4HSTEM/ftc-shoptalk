@@ -1,0 +1,12 @@
+{
+  "title": "Ask, Imagine, Plan, Create, Improve",
+  "tagline": "The classic engineering design process loop.",
+  "loopLabel": "IMPROVE",
+  "steps": [
+    { "id": "ask", "letter": "A", "name": "Ask", "color": "#ef476f", "description": "What is the problem? What are the constraints?", "prompts": [{ "id": "problem", "label": "Problem and constraints", "required": true }] },
+    { "id": "imagine", "letter": "I", "name": "Imagine", "color": "#ffd166", "description": "Brainstorm ideas and choose the best one.", "prompts": [{ "id": "ideas", "label": "Ideas and the one we chose", "required": true }] },
+    { "id": "plan", "letter": "P", "name": "Plan", "color": "#06d6a0", "description": "Draw a diagram and gather materials.", "prompts": [{ "id": "plan", "label": "Our plan", "required": true }] },
+    { "id": "create", "letter": "C", "name": "Create", "color": "#118ab2", "description": "Follow the plan and build it.", "prompts": [{ "id": "built", "label": "What we built", "required": true }] },
+    { "id": "improve", "letter": "I", "name": "Improve", "color": "#8338ec", "description": "Test it, then make it better.", "prompts": [{ "id": "results", "label": "Test results", "required": true }, { "id": "next", "label": "What we will improve" }] }
+  ]
+}

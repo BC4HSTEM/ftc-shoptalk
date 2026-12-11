@@ -1,0 +1,69 @@
+{
+  "title": "Every design goes through the PARTY",
+  "tagline": "A five-step loop for every subsystem, every season.",
+  "loopLabel": "ITERATE",
+  "steps": [
+    {
+      "id": "pinpoint",
+      "letter": "P",
+      "name": "Pinpoint the Problem",
+      "color": "#ff8a3d",
+      "description": "Study the game and Competition Manual, then choose your strategy. For each subsystem, write a problem statement and list requirements.",
+      "prompts": [
+        { "id": "problem", "label": "Problem statement", "hint": "What exactly needs to work, and why does it matter?", "required": true },
+        { "id": "requirements", "label": "Requirements", "hint": "Size, weight, speed, rules from the manual" },
+        { "id": "measurements", "label": "Measurements", "hint": "Did you measure the game piece / field element?" }
+      ]
+    },
+    {
+      "id": "analyze",
+      "letter": "A",
+      "name": "Analyze & Brainstorm",
+      "color": "#3ddc97",
+      "description": "Research past robots, sketch several ideas, and/or choose the optimal designs by utilizing a weighted decision matrix or comparison table.",
+      "prompts": [
+        { "id": "options", "label": "Options considered", "hint": "Name at least two ideas", "required": true },
+        { "id": "criteria", "label": "How we compared them", "hint": "Decision matrix criteria and scores" },
+        { "id": "decision", "label": "Decision and why" }
+      ]
+    },
+    {
+      "id": "rapid-prototype",
+      "letter": "R",
+      "name": "Rapid Prototype & Build",
+      "color": "#ffd23f",
+      "description": "Start rough with cardboard, kit parts or quick CAD. Each loop gets more refined until the prototype becomes your competition build.",
+      "prompts": [
+        { "id": "built", "label": "What we built or changed", "required": true },
+        { "id": "materials", "label": "Parts, materials, CAD or code" },
+        { "id": "difference", "label": "Different from last loop" }
+      ]
+    },
+    {
+      "id": "test",
+      "letter": "T",
+      "name": "Test & Measure",
+      "color": "#4cc9f0",
+      "description": "Run repeatable trials and record success rate, cycle time and points of failure. Utilize both bench tests and field tests to dial in on your results.",
+      "prompts": [
+        { "id": "test", "label": "Test we ran", "hint": "Bench or field? How many trials?" },
+        { "id": "results", "label": "Results", "hint": "Success rate, cycle time, numbers!", "required": true },
+        { "id": "failures", "label": "Points of failure" }
+      ]
+    },
+    {
+      "id": "ask-why",
+      "letter": "Y",
+      "name": "Ask why! Reflect & Iterate",
+      "color": "#f05bb5",
+      "description": "Find root causes with the 5 Whys, then keep, refine or scrap. Document it and loop back to the start of the PARTY process.",
+      "prompts": [
+        { "id": "whys", "label": "The 5 Whys", "hint": "Keep asking why until you reach a cause the team can fix" },
+        { "id": "root-cause", "label": "Root cause and fix" },
+        { "id": "decision", "label": "Keep, refine or scrap?", "required": true },
+        { "id": "next", "label": "Next loop starts with…" }
+      ]
+    }
+  ],
+  "rootCause": { "label": "5 Whys", "step": "ask-why", "whyCount": 5 }
+}
