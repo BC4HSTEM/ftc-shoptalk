@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { monthGrid, monthOf, monthTitle } from '../calendar';
 import { api, errorText, type PublicConfig } from '../api';
 import { describeMeasurement, verdict } from '../../shared/measurements';
 import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
@@ -13,6 +14,8 @@ export function Notebook({ config }: { config: PublicConfig }) {
   const [season, setSeason] = useState<string | null>(null);
   const [days, setDays] = useState<NotebookDay[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A day picked on the calendar: the list shows only that day, fully open. */
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     api<{ current: string; seasons: Season[] }>('/api/seasons').then((r) => {
@@ -23,6 +26,7 @@ export function Notebook({ config }: { config: PublicConfig }) {
   useEffect(() => {
     if (!season) return;
     setDays(null);
+    setPicked(null);
     api<{ days: NotebookDay[] }>(`/api/notebook?season=${season}`).then((r) => setDays(r.days), (e) => setError(errorText(e)));
   }, [season]);
 
@@ -58,16 +62,66 @@ export function Notebook({ config }: { config: PublicConfig }) {
       {error && <p className="error">{error}</p>}
       {days === null && !error && <p>Loading…</p>}
       {days?.length === 0 && <p>No entries in this season yet.</p>}
-      {days?.map((d) => <Day key={d.date} day={d} config={config} />)}
+      {days && days.length > 0 && <Calendar days={days} picked={picked} onPick={setPicked} />}
+      {picked && (
+        <button className="link" onClick={() => setPicked(null)}>
+          ‹ All days
+        </button>
+      )}
+      {days
+        ?.filter((d) => !picked || d.date === picked)
+        .map((d, i) => <Day key={`${d.date}${picked ? '-picked' : ''}`} day={d} config={config} open={Boolean(picked) || i === 0} openAll={Boolean(picked)} />)}
     </main>
   );
 }
 
-function Day({ day, config }: { day: NotebookDay; config: PublicConfig }) {
-  const date = new Date(`${day.date}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+/** A month at a time; days with entries show how many and can be tapped. */
+function Calendar({ days, picked, onPick }: { days: NotebookDay[]; picked: string | null; onPick: (d: string | null) => void }) {
+  const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
+  const months = useMemo(() => [...new Set(days.map((d) => monthOf(d.date)))].sort(), [days]);
+  const [month, setMonth] = useState(months[months.length - 1]);
+  useEffect(() => setMonth(months[months.length - 1]), [months]);
+  const at = months.indexOf(month);
+  const total = (d: NotebookDay) => d.counts.notes + d.counts.commits + d.counts.measurements;
   return (
-    <article className="nb-day">
-      <h2>{date}</h2>
+    <section className="nb-cal" aria-label="Calendar">
+      <div className="nb-cal-head">
+        <button className="link" disabled={at <= 0} onClick={() => setMonth(months[at - 1])} aria-label="Earlier month">‹</button>
+        <strong>{monthTitle(month)}</strong>
+        <button className="link" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1])} aria-label="Later month">›</button>
+      </div>
+      <div className="nb-cal-grid">
+        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <span key={i} className="nb-cal-wd">{w}</span>)}
+        {monthGrid(month).flat().map((date, i) => {
+          if (!date) return <span key={i} />;
+          const d = byDate.get(date);
+          const num = Number(date.slice(8));
+          if (!d) return <span key={date} className="nb-cal-day empty">{num}</span>;
+          return (
+            <button key={date} className={`nb-cal-day has${picked === date ? ' picked' : ''}`} onClick={() => onPick(picked === date ? null : date)} title={d.overview}>
+              {num}
+              <small>{total(d)}</small>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Day({ day, config, open, openAll }: { day: NotebookDay; config: PublicConfig; open: boolean; openAll: boolean }) {
+  const date = new Date(`${day.date}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const c = day.counts;
+  const n = (k: number, w: string) => k && `${k} ${w}${k === 1 ? '' : 's'}`;
+  const counts = [n(c.commits, 'commit'), n(c.notes, 'note'), n(c.measurements, 'measurement'), n(c.photos, 'photo')]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <details className="nb-day" open={open}>
+      <summary>
+        <h2>{date}</h2>
+        <span className="hint">{counts}</span>
+      </summary>
       <p className="nb-overview">{day.overview}</p>
       <div className="chips">
         {day.steps.map((s) => {
@@ -84,24 +138,29 @@ function Day({ day, config }: { day: NotebookDay; config: PublicConfig }) {
         return (
           <section key={r.robotId ?? 'shared'} className="nb-robot" style={{ borderColor: color }}>
             <h3 style={{ color }}>{r.name}</h3>
-            {r.mechanisms.map((m) => <Mechanism key={m.subsystemId ?? 'general'} mech={m} config={config} />)}
+            {r.mechanisms.map((m) => <Mechanism key={m.subsystemId ?? 'general'} mech={m} config={config} open={openAll} />)}
           </section>
         );
       })}
-      {day.field.length > 0 && <FieldBuild field={day.field} config={config} />}
-    </article>
+      {day.field.length > 0 && <FieldBuild field={day.field} config={config} open={openAll} />}
+    </details>
   );
 }
 
-function Mechanism({ mech, config }: { mech: MechanismDay; config: PublicConfig }) {
+function Mechanism({ mech, config, open }: { mech: MechanismDay; config: PublicConfig; open: boolean }) {
   return (
-    <div className="nb-mech">
-      <h4>{mech.name}</h4>
+    <details className="nb-mech" open={open}>
+      <summary>
+        <h4>{mech.name}</h4>
+        <span className="hint">
+          {mech.dev.length} dev · {mech.build.length} build
+        </span>
+      </summary>
       <div className="nb-tracks">
-        <Track title="Dev (code)" entries={mech.dev} config={config} />
-        <Track title="Build (hardware)" entries={mech.build} config={config} />
+        {mech.dev.length > 0 && <Track title="Dev (code)" entries={mech.dev} config={config} />}
+        {mech.build.length > 0 && <Track title="Build (hardware)" entries={mech.build} config={config} />}
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -120,15 +179,23 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
               <div>
                 {e.kind === 'commit' ? (
                   <>
-                    <strong>{e.summary}</strong>
-                    <dl>
-                      {Object.entries(e.sections).map(([k, v]) => (
-                        <div key={k}>
-                          <dt>{SECTION_LABELS[k] ?? k}</dt>
-                          <dd>{v}</dd>
-                        </div>
-                      ))}
-                    </dl>
+                    {Object.keys(e.sections).length ? (
+                      <details className="nb-commit">
+                        <summary>
+                          <strong>{e.summary}</strong>
+                        </summary>
+                        <dl>
+                          {Object.entries(e.sections).map(([k, v]) => (
+                            <div key={k}>
+                              <dt>{SECTION_LABELS[k] ?? k}</dt>
+                              <dd>{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    ) : (
+                      <strong>{e.summary}</strong>
+                    )}
                     <small>
                       {time} · {e.author} · code commit
                       {e.url && (
@@ -178,13 +245,16 @@ function MeasurementLine({ m, time }: { m: NotebookMeasurement; time: string }) 
 }
 
 /** The team's practice field, element by element, checked against the manual's numbers. */
-function FieldBuild({ field, config }: { field: FieldElementDay[]; config: PublicConfig }) {
+function FieldBuild({ field, config, open }: { field: FieldElementDay[]; config: PublicConfig; open: boolean }) {
   return (
     <section className="nb-robot" style={{ borderColor: '#c9d3e6' }}>
       <h3>Field build</h3>
       {field.map((f) => (
-        <div key={f.element} className="nb-mech">
-          <h4>{f.element[0].toUpperCase() + f.element.slice(1)}</h4>
+        <details key={f.element} className="nb-mech" open={open}>
+          <summary>
+            <h4>{f.element[0].toUpperCase() + f.element.slice(1)}</h4>
+            <span className="hint">{f.measurements.length} measured</span>
+          </summary>
           <div className="nb-track">
             <ul>
               {f.measurements.map((m) => {
@@ -200,7 +270,7 @@ function FieldBuild({ field, config }: { field: FieldElementDay[]; config: Publi
               })}
             </ul>
           </div>
-        </div>
+        </details>
       ))}
     </section>
   );
