@@ -9,6 +9,7 @@ import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, type CommitRow } from '../shared/commits';
 import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookEntry } from '../shared/notebook';
+import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
 
@@ -357,12 +358,39 @@ app.get('/api/seasons', async (c) => {
  * with an overview of each day. Newest day first.
  */
 app.get('/api/notebook', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  return c.json({ ok: true, season: q.season, days: await loadNotebook(c, q) });
+});
+
+/** The notebook as Markdown (portfolio, Google Docs, Canva) or CSV (Google Sheets), as a download. */
+app.get('/api/export/:file{notebook\\.(md|csv)}', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  const days = await loadNotebook(c, q);
+  const format = c.req.param('file').endsWith('.md') ? 'md' : 'csv';
+  const season = config.season?.id === q.season ? config.season : { id: q.season, name: q.season };
+  const body = format === 'md' ? notebookMarkdown(days, season, config) : notebookCsv(days, config);
+  const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
+  return c.body(body, 200, {
+    'content-type': format === 'md' ? 'text/markdown; charset=utf-8' : 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="notebook-${q.season}${range}.${format}"`,
+    'cache-control': 'no-store',
+  });
+});
+
+const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-DD';
+type NotebookQuery = { season: string; from: string; to: string };
+
+function notebookQuery(c: C): NotebookQuery | null {
   const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
-  const from = c.req.query('from') ?? '0000-00-00';
-  const to = c.req.query('to') ?? '9999-99-99';
-  if (!/^\d{4}-\d{4}$/.test(season) || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) {
-    return c.json({ ok: false, error: 'season is like 2026-2027; from and to are YYYY-MM-DD' }, 400);
-  }
+  const from = c.req.query('from') || '0000-00-00';
+  const to = c.req.query('to') || '9999-99-99';
+  if (!/^\d{4}-\d{4}$/.test(season) || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return null;
+  return { season, from, to };
+}
+
+async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count
@@ -431,8 +459,8 @@ app.get('/api/notebook', async (c) => {
       at: String(r.measured_at),
     })),
   ];
-  return c.json({ ok: true, season, days: buildNotebook(entries, config) });
-});
+  return buildNotebook(entries, config);
+}
 
 // ---------------------------------------------------------------- measurements
 
