@@ -10,7 +10,8 @@ export const CaptureSchema = z.object({
   robotId: z.string().min(1),
   subsystemId: z.string().min(1).optional(),
   stepId: z.string().min(1),
-  author: z.string().trim().min(1).max(60),
+  /** Roster id of the person talking. The server looks up the name, so a phone can't invent authors. */
+  authorId: z.number().int().positive(),
   /** ISO 8601 time on the phone when the capture was made. */
   capturedAt: z.iso.datetime({ offset: true }),
   note: z.string().max(4000).optional(),
@@ -32,7 +33,7 @@ export type CaptureRow = {
   robot_id: string;
   subsystem_id: string | null;
   step_id: string;
-  author: string;
+  author_id: number;
   captured_at: string;
   session_date: string;
   note: string | null;
@@ -72,7 +73,7 @@ export function parseCapture(
       robot_id: c.robotId,
       subsystem_id: c.subsystemId ?? null,
       step_id: c.stepId,
-      author: c.author,
+      author_id: c.authorId,
       captured_at: c.capturedAt,
       session_date: sessionDate(c.capturedAt, config.team.timezone),
       note: c.note?.trim() || null,

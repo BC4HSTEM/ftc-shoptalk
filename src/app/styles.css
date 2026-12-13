@@ -98,3 +98,14 @@ textarea { margin-top: 12px; }
   main { max-width: none; padding: 0; }
   .qr-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Roster admin (milestone 3) */
+.roster-add { display: flex; gap: 8px; margin-top: 16px; }
+.roster-add select { font: inherit; color: inherit; background: #1b2740; border: 1px solid #2a3958; border-radius: 10px; padding: 0 8px; }
+.roster { list-style: none; padding: 0; display: grid; gap: 6px; }
+.roster li { display: flex; gap: 12px; align-items: center; background: #1b2740; border-radius: 8px; padding: 6px 10px; flex-wrap: wrap; }
+.roster .who { flex: 1; min-width: 140px; }
+.roster small { color: #8a96ad; }
+.roster .hidden-person { opacity: 0.55; }
+.roster button.link { font-size: 0.85rem; padding: 4px 0; }
+.roster li { gap: 10px; }

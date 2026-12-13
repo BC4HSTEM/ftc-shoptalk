@@ -366,6 +366,11 @@
                     "default": "JOIN_CODE",
                     "type": "string",
                     "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "mentorPinSecret": {
+                    "default": "MENTOR_PIN",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
                   }
                 },
                 "required": [
