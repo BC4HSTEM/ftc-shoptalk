@@ -32,7 +32,7 @@ export function MentorUnlock({ onUnlocked }: { onUnlocked: () => void }) {
           void submit();
         }}
       >
-        <input autoFocus type="password" inputMode="numeric" autoComplete="off" autoCorrect="off" autoCapitalize="none" placeholder="Mentor PIN" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={40} />
+        <input autoFocus type="password" autoComplete="off" autoCorrect="off" autoCapitalize="none" placeholder="Mentor PIN" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={40} />
         <button type="submit" disabled={!pin.trim() || busy}>
           {busy ? 'Checking…' : 'Unlock'}
         </button>
