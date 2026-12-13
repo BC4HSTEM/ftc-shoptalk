@@ -115,6 +115,7 @@ main.notebook { max-width: 980px; }
 .notebook-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
 .notebook-bar select { font: inherit; color: inherit; background: #1b2740; border: 1px solid #2a3958; border-radius: 10px; padding: 8px; }
 .notebook-bar .links { margin: 0; flex-wrap: wrap; gap: 12px; }
+.export-links { font-size: 0.9rem; opacity: 0.85; margin: 0 0 12px; }
 .nb-day { border-top: 1px solid #2a3958; padding-top: 12px; margin-top: 20px; }
 .nb-day h2 { margin: 0 0 6px; }
 .nb-overview { color: #c9d3e6; margin: 0 0 8px; }

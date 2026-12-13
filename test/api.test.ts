@@ -38,7 +38,8 @@ function phone(ip = '10.0.0.1') {
     );
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
-    return { status: res.status, body: (await res.json()) as Record<string, any>, setCookie: set };
+    const json = (res.headers.get('content-type') ?? '').includes('json');
+    return { status: res.status, body: (json ? await res.json() : await res.text()) as Record<string, any>, setCookie: set, headers: res.headers };
   };
 }
 
@@ -249,6 +250,22 @@ describe('robot profiles and the notebook', () => {
     expect((await p('/api/notebook?season=2026')).status).toBe(400);
     expect((await p('/api/seasons')).body.seasons[0]).toMatchObject({ id: expect.stringMatching(/^\d{4}-\d{4}$/) });
     expect((await phone()('/api/notebook')).status).toBe(401);
+  });
+
+  it('exports the notebook as Markdown and CSV downloads, signed-in only', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const md = await p('/api/export/notebook.md?season=2026-2027');
+    expect(md.status).toBe(200);
+    expect(md.headers.get('content-type')).toMatch(/^text\/markdown/);
+    expect(md.headers.get('content-disposition')).toBe('attachment; filename="notebook-2026-2027.md"');
+    expect(String(md.body)).toMatch(/^# BC4HSTEM Partytime \^s · Engineering notebook/);
+    const csv = await p('/api/export/notebook.csv?season=2026-2027&from=2026-12-01&to=2026-12-31');
+    expect(csv.headers.get('content-disposition')).toContain('notebook-2026-2027-2026-12-01-to-2026-12-31.csv');
+    expect(String(csv.body).split('\r\n')[0]).toMatch(/^date,time,robot,mechanism,side,kind/);
+    expect((await p('/api/export/notebook.pdf')).status).toBe(404);
+    expect((await p('/api/export/notebook.csv?from=12-01')).status).toBe(400);
+    expect((await phone()('/api/export/notebook.md')).status).toBe(401);
   });
 });
 

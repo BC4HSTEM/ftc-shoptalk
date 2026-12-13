@@ -47,6 +47,14 @@ export function Notebook({ config }: { config: PublicConfig }) {
           ))}
         </span>
       </div>
+      {season && (
+        <p className="export-links">
+          Export {season}:{' '}
+          <a href={`/api/export/notebook.md?season=${season}`} download>Markdown (Docs, Canva)</a>
+          {' · '}
+          <a href={`/api/export/notebook.csv?season=${season}`} download>CSV (Sheets)</a>
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       {days === null && !error && <p>Loading…</p>}
       {days?.length === 0 && <p>No entries in this season yet.</p>}
