@@ -10,6 +10,9 @@
     "id": "2026-2027",
     "name": "BIOBUZZ"
   },
+  "gameWatch": {
+    "url": "https://ftc-resources.firstinspires.org/ftc/game"
+  },
   "process": "party",
   "robots": [
     { "id": "mentors", "name": "Mentor Bot", "color": "#8a96ad" },

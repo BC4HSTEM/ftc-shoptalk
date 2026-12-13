@@ -116,3 +116,18 @@ export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name'
   api<{ person: AdminPerson }>(`/api/admin/roster/${id}`, { method: 'PATCH', body: patch });
 export const adminSessions = () => api<{ sessions: PhoneSession[] }>('/api/admin/sessions').then((r) => r.sessions);
 export const endSession = (id: string) => api(`/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+// ---------------------------------------------------------------- Game Watch
+
+export type GameChangeRow = import('../shared/gamewatch').GameChange & { id: number; foundAt: string };
+export type GameDocument = { path: string; url: string; title: string; group: string; version: string; updated: string | null };
+export type GameWatch = {
+  watching: string | null;
+  state: { checkedAt: string; ok: boolean; error: string | null; itemCount: number } | null;
+  changes: GameChangeRow[];
+  documents: GameDocument[];
+};
+const GAME_SEEN_KEY = 'shoptalk.gameSeenAt';
+/** When this phone last opened the Game screen; a fresh phone starts two weeks back. */
+export const gameSeenAt = () => localStorage.getItem(GAME_SEEN_KEY) ?? new Date(Date.now() - 14 * 864e5).toISOString();
+export const markGameSeen = () => localStorage.setItem(GAME_SEEN_KEY, new Date().toISOString());

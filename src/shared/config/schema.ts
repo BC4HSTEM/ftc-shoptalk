@@ -203,6 +203,12 @@ export const TeamConfigSchema = z
         photoRetentionDays: z.number().int().min(1).max(365).default(30),
       })
       .default({ cloudAiAllowed: false, audioRetentionHours: 0, photoRetentionDays: 30 }),
+    /**
+     * Game Watch: the page where the game's publisher lists the manual, its sections and team updates, each
+     * with a version. Checked hourly; a new or changed item shows a banner in the app and goes to any
+     * Discord or Slack delivery. FTC: https://ftc-resources.firstinspires.org/ftc/game
+     */
+    gameWatch: z.object({ url: z.string().url() }).optional(),
     digest: z
       .object({
         /** Local time (team timezone) the nightly session digest is built. */
