@@ -10,6 +10,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "shoptalk", "migrations_dir": "migrations" }
   ],
+  // OPTIONAL photo storage. R2 needs a payment method on your Cloudflare account (the free allowance
+  // is 10 GB). Without it, photos stay on the builders' phones. To enable:
+  //   npx wrangler r2 bucket create shoptalk-media   then uncomment:
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shoptalk-media" }],
   // Nightly digest check: runs hourly and builds the digest at the team's configured local time.
   "triggers": { "crons": ["0 * * * *"] },
   "observability": { "enabled": true }
