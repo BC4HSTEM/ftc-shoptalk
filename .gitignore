@@ -4,3 +4,8 @@ dist/
 .dev.vars*
 .cloudflare/
 .DS_Store
+
+# Secrets: Cloudflare token and account id for wrangler
+.env
+.env.*
+!.env.example
