@@ -215,3 +215,39 @@ describe('commit ingest (GitHub Action)', () => {
     expect((await phone()('/api/commits')).status).toBe(401);
   });
 });
+
+describe('robot profiles and the notebook', () => {
+  const post = (path: string, body: unknown) =>
+    app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${INGEST}` }, body: JSON.stringify(body) }, env);
+  const repo = 'BC4HSTEM/bc4hstem-2026-2027-biobuzz';
+  const mentors = (motorType: string) => ({ id: 'mentors', mechanisms: [{ type: 'motor', name: 'intake', motorType }] });
+
+  it("keeps the robot's own main-branch profile over a copy from main", async () => {
+    const send = async (branch: string, motor: string) =>
+      ((await (await post('/api/ingest/profiles', { repo, branch, profiles: [{ robotId: 'mentors', profile: mentors(motor) }, { robotId: 'nobot', profile: {} }] })).json()) as Record<string, any>).profiles;
+    expect((await send('main', 'A'))[0]).toMatchObject({ saved: true });
+    expect((await send('bots/mentors/main', 'B'))[0]).toMatchObject({ saved: true });
+    expect((await send('main', 'C'))[0]).toMatchObject({ saved: false, reason: 'keeping the copy from bots/mentors/main' });
+    expect((await send('main', 'C'))[1]).toMatchObject({ saved: false, reason: 'not a robot in shoptalk.config.json' });
+
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const r = (await p('/api/robots/mentors/mechanisms')).body;
+    expect(r.source.branch).toBe('bots/mentors/main');
+    expect(r.mechanisms[0]).toMatchObject({ name: 'intake', subsystemId: 'intake', facts: [['Motor type', 'B']] });
+    expect((await p('/api/robots/green/mechanisms')).body).toMatchObject({ source: null, mechanisms: [] });
+  });
+
+  it('serves notebook days for a season, and lists seasons', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const nb = (await p('/api/notebook?season=2026-2027')).body;
+    expect(nb.season).toBe('2026-2027');
+    const day = nb.days.find((d: { date: string }) => d.date === '2026-12-13');
+    expect(day.counts.commits).toBeGreaterThan(0);
+    expect(day.overview).toMatch(/logged/);
+    expect((await p('/api/notebook?season=2026')).status).toBe(400);
+    expect((await p('/api/seasons')).body.seasons[0]).toMatchObject({ id: expect.stringMatching(/^\d{4}-\d{4}$/) });
+    expect((await phone()('/api/notebook')).status).toBe(401);
+  });
+});

@@ -20,7 +20,7 @@
     { "id": "drivetrain", "name": "Drivetrain", "aliases": ["drive"] },
     { "id": "intake", "name": "Intake" },
     { "id": "launcher", "name": "Launcher", "aliases": ["shooter"] },
-    { "id": "feeder", "name": "Feeder" },
+    { "id": "feeder", "name": "Feeder", "aliases": ["windmill"] },
     { "id": "pusher", "name": "Pusher" },
     { "id": "turret", "name": "Turret" },
     { "id": "leds", "name": "LEDs", "aliases": ["led", "blinkin"] },

@@ -109,3 +109,38 @@ textarea { margin-top: 12px; }
 .roster .hidden-person { opacity: 0.55; }
 .roster button.link { font-size: 0.85rem; padding: 4px 0; }
 .roster li { gap: 10px; }
+
+/* Notebook (season → day → robot → mechanism, Dev and Build) */
+main.notebook { max-width: 980px; }
+.notebook-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+.notebook-bar select { font: inherit; color: inherit; background: #1b2740; border: 1px solid #2a3958; border-radius: 10px; padding: 8px; }
+.notebook-bar .links { margin: 0; flex-wrap: wrap; gap: 12px; }
+.nb-day { border-top: 1px solid #2a3958; padding-top: 12px; margin-top: 20px; }
+.nb-day h2 { margin: 0 0 6px; }
+.nb-overview { color: #c9d3e6; margin: 0 0 8px; }
+.mini-tile.wide { width: auto; padding: 0 8px; white-space: nowrap; }
+.nb-robot { border-left: 4px solid; padding-left: 12px; margin-top: 14px; }
+.nb-robot h3 { margin: 0 0 6px; }
+.nb-mech h4 { margin: 10px 0 4px; }
+.nb-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .nb-tracks { grid-template-columns: 1fr; } }
+.nb-track { background: #16213a; border-radius: 10px; padding: 4px 10px 10px; }
+.nb-track .label { margin: 8px 0 6px; }
+.nb-track ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.nb-track li { display: flex; gap: 8px; align-items: flex-start; }
+.nb-track p { margin: 0 0 2px; }
+.nb-track small { color: #8a96ad; }
+.nb-track a { color: #8fb3ff; }
+.nb-track dl { margin: 4px 0; display: grid; gap: 2px; font-size: 0.9rem; }
+.nb-track dl div { display: flex; gap: 6px; }
+.nb-track dt { color: #8a96ad; min-width: 72px; }
+.nb-track dd { margin: 0; color: #c9d3e6; }
+.nb-track .said { font-style: italic; }
+.mech-grid { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.mech-card { background: #1b2740; border-radius: 10px; padding: 10px 12px; }
+.mech-card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.mech-card h3 small { color: #8a96ad; font-weight: 400; }
+.mech-card table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.mech-card th { text-align: left; color: #8a96ad; font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; }
+.mech-card td { padding: 3px 0; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }

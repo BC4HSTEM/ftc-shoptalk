@@ -1,4 +1,6 @@
-# Sends each push's process-format commits (e.g. "R(intake): widen roller gap") to ShopTalk's notebook.
+# Sends each push to ShopTalk's notebook:
+# - process-format commits (e.g. "R(intake): widen roller gap"), the dev side of each mechanism;
+# - robot profiles (robot-profiles/<robot>.json), for each robot's "Mechanism details".
 # Needs the repo variable SHOPTALK_URL and the secret SHOPTALK_INGEST_TOKEN; skips quietly without them.
 name: ShopTalk notebook
 
@@ -13,11 +15,11 @@ jobs:
   send-commits:
     runs-on: ubuntu-latest
     if: ${{ vars.SHOPTALK_URL != '' }}
+    env:
+      SHOPTALK_URL: ${{ vars.SHOPTALK_URL }}
+      SHOPTALK_INGEST_TOKEN: ${{ secrets.SHOPTALK_INGEST_TOKEN }}
     steps:
       - name: Send commits to ShopTalk
-        env:
-          SHOPTALK_URL: ${{ vars.SHOPTALK_URL }}
-          SHOPTALK_INGEST_TOKEN: ${{ secrets.SHOPTALK_INGEST_TOKEN }}
         run: |
           jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
             '{repo: $repo, branch: $branch,
@@ -27,3 +29,21 @@ jobs:
           curl -sS --fail-with-body -X POST "$SHOPTALK_URL/api/ingest/commits" \
             -H "authorization: Bearer $SHOPTALK_INGEST_TOKEN" -H 'content-type: application/json' \
             --data-binary @payload.json
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: robot-profiles
+
+      - name: Send robot profiles to ShopTalk
+        # A robot's branches send only that robot's profile; main sends all (ShopTalk keeps the robot's own copy).
+        run: |
+          robot=$(printf '%s' "$GITHUB_REF_NAME" | sed -n 's#^bots/\([^/]*\)/.*#\1#p')
+          files=$(ls robot-profiles/*.json 2>/dev/null || true)
+          [ -n "$robot" ] && files=$(ls "robot-profiles/$robot.json" 2>/dev/null || true)
+          if [ -z "$files" ]; then echo "No robot profiles."; exit 0; fi
+          for f in $files; do jq -c --arg id "$(basename "$f" .json)" '{robotId: $id, profile: .}' "$f"; done \
+            | jq -s --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+                '{repo: $repo, branch: $branch, sha: $sha, profiles: .}' > profiles.json
+          curl -sS --fail-with-body -X POST "$SHOPTALK_URL/api/ingest/profiles" \
+            -H "authorization: Bearer $SHOPTALK_INGEST_TOKEN" -H 'content-type: application/json' \
+            --data-binary @profiles.json
