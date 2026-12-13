@@ -15,6 +15,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   const [author, setAuthorState] = useState(getAuthor);
   const [stepId, setStepId] = useState<string | null>(null);
   const [subId, setSubId] = useState<string | undefined>(subsystemId);
+  const [track, setTrack] = useState<'build' | 'dev'>('build');
   const [audio, setAudio] = useState<Blob | null>(null);
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [note, setNote] = useState('');
@@ -56,7 +57,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
         capturedAt: new Date().toISOString(),
         note: note.trim() || undefined,
         hasAudio: Boolean(audio),
-        track: 'build',
+        track,
         photoCount: photos.length,
       },
       audio,
@@ -95,6 +96,14 @@ export function Capture({ config, robotId, subsystemId }: Props) {
               {s.name}
             </button>
           ))}
+        </div>
+      </section>
+
+      <section>
+        <div className="chips">
+          <button className={`chip ${track === 'build' ? 'on' : ''}`} onClick={() => setTrack('build')}>Build (hardware)</button>
+          <button className={`chip ${track === 'dev' ? 'on' : ''}`} onClick={() => setTrack('dev')}>Dev (code)</button>
+          <button className="chip" onClick={() => navigate(`/measure/${robotId}${subId ? `/${subId}` : ''}`)}>📏 Measurement</button>
         </div>
       </section>
 

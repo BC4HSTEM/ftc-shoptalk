@@ -144,3 +144,15 @@ main.notebook { max-width: 980px; }
 .mech-card th { text-align: left; color: #8a96ad; font-weight: 400; padding: 3px 8px 3px 0; vertical-align: top; }
 .mech-card td { padding: 3px 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.verdict.pass { color: #3ddc97; font-weight: 800; }
+.verdict.fail { color: #ff8a8a; font-weight: 800; }
+
+/* Measurements and New entry */
+.measure-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 14px; }
+.measure-form label { display: grid; gap: 4px; font-size: 0.85rem; color: #8a96ad; }
+.measure-form label small { color: #5f6b85; }
+.measure-form .wide { grid-column: 1 / -1; }
+.measure-form select { font: inherit; color: #e6ecf7; background: #1b2740; border: 1px solid #2a3958; border-radius: 10px; padding: 11px 8px; }
+.measure-form input, .measure-form textarea { color: #e6ecf7; margin: 0; }
+.measure-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.measure-table td { padding: 6px 6px 6px 0; border-bottom: 1px solid #1f2b45; vertical-align: top; }

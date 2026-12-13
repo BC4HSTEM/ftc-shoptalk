@@ -73,6 +73,10 @@ The same workflow sends `robot-profiles/<robot>.json` (from the Robot Workbench)
 ### The notebook
 **Home → Notebook** shows a season's entries by practice day, then robot, then mechanism, each split into **Dev (code)** and **Build (hardware)**, with an overview of what the day accomplished. Each robot's **details** link shows its mechanisms from its robot profile.
 
+- **Measurements** (Home → Measurements, or 📏 on the capture screen): numbers for a robot mechanism or the **field build** (game elements checked against the manual). Add a target and tolerance and each one shows pass or fail.
+- **New entry** (Home → New entry): type a notebook entry with any date, robot, mechanism, Dev or Build and PARTY step, for work done away from a QR label.
+- The capture screen has a **Build / Dev** switch, so code notes land on the dev side.
+
 ### QR labels
 Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
 

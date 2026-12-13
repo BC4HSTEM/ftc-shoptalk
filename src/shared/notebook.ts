@@ -32,7 +32,31 @@ export interface NotebookCommit {
   at: string;
   url: string | null;
 }
-export type NotebookEntry = NotebookCapture | NotebookCommit;
+export interface NotebookMeasurement {
+  kind: 'measurement';
+  id: string;
+  measureKind: 'mechanism' | 'field';
+  robotId: string | null;
+  subsystemId: string | null;
+  element: string | null;
+  what: string;
+  value: number;
+  unit: string;
+  target: number | null;
+  tolerance: number | null;
+  method: string | null;
+  source: string | null;
+  stepId: string | null;
+  note: string | null;
+  author: string;
+  at: string;
+}
+export type NotebookEntry = NotebookCapture | NotebookCommit | NotebookMeasurement;
+
+export interface FieldElementDay {
+  element: string;
+  measurements: NotebookMeasurement[];
+}
 
 export interface MechanismDay {
   subsystemId: string | null;
@@ -48,9 +72,11 @@ export interface RobotDay {
 export interface NotebookDay {
   date: string;
   overview: string;
-  counts: { notes: number; commits: number; photos: number; people: number };
+  counts: { notes: number; commits: number; photos: number; measurements: number; people: number };
   steps: { stepId: string; letter: string; count: number }[];
   robots: RobotDay[];
+  /** The team's practice field build: measurements of game elements, grouped by element. */
+  field: FieldElementDay[];
 }
 
 const SHARED = '(shared)';
@@ -75,14 +101,20 @@ export function buildNotebook(entries: NotebookEntry[], config: ResolvedConfig):
     .map(([date, list]) => {
       const sorted = [...list].sort((a, b) => a.at.localeCompare(b.at));
       const robots = new Map<string, Map<string, MechanismDay>>();
+      const field = new Map<string, NotebookMeasurement[]>();
       for (const e of sorted) {
+        if (e.kind === 'measurement' && e.measureKind === 'field') {
+          const key = e.element ?? 'field';
+          field.set(key, [...(field.get(key) ?? []), e]);
+          continue;
+        }
         const rKey = e.robotId ?? SHARED;
         const mKey = e.subsystemId ?? SHARED;
         const mechs = robots.get(rKey) ?? new Map<string, MechanismDay>();
         robots.set(rKey, mechs);
         const mech = mechs.get(mKey) ?? { subsystemId: e.subsystemId, name: subName(e.subsystemId), dev: [], build: [] };
         mechs.set(mKey, mech);
-        const isDev = e.kind === 'commit' || e.track === 'dev';
+        const isDev = e.kind === 'commit' || (e.kind === 'capture' && e.track === 'dev');
         (isDev ? mech.dev : mech.build).push(e);
       }
       const robotDays: RobotDay[] = [...robots.entries()]
@@ -97,14 +129,17 @@ export function buildNotebook(entries: NotebookEntry[], config: ResolvedConfig):
         .sort((a, b) => robotOrder(a.robotId) - robotOrder(b.robotId));
 
       const notes = sorted.filter((e) => e.kind === 'capture').length;
-      const commits = sorted.length - notes;
+      const commits = sorted.filter((e) => e.kind === 'commit').length;
+      const measurements = sorted.filter((e) => e.kind === 'measurement').length;
       const photos = sorted.reduce((n, e) => n + (e.kind === 'capture' ? e.photoCount : 0), 0);
       const people = new Set(sorted.map((e) => e.author)).size;
       const steps = config.process.steps
         .map((s) => ({ stepId: s.id, letter: s.letter, count: sorted.filter((e) => e.stepId === s.id).length }))
         .filter((s) => s.count > 0);
 
-      return { date, overview: overviewText(robotDays, { notes, commits, photos, people }, steps, config), counts: { notes, commits, photos, people }, steps, robots: robotDays };
+      const fieldDays = [...field.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([element, list]) => ({ element, measurements: list }));
+      const counts = { notes, commits, photos, measurements, people };
+      return { date, overview: overviewText(robotDays, fieldDays, counts, steps, config), counts, steps, robots: robotDays, field: fieldDays };
     });
 }
 
@@ -114,15 +149,23 @@ const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items
 /** A plain-language summary of the day, without any AI: who did how much, on which robots and mechanisms. */
 function overviewText(
   robots: RobotDay[],
-  c: { notes: number; commits: number; photos: number; people: number },
+  field: FieldElementDay[],
+  c: { notes: number; commits: number; photos: number; measurements: number; people: number },
   steps: { letter: string; count: number }[],
   config: ResolvedConfig,
 ): string {
-  const what = [c.notes && plural(c.notes, 'build note'), c.commits && plural(c.commits, 'code commit'), c.photos && plural(c.photos, 'photo')].filter(Boolean) as string[];
+  const what = [
+    c.notes && plural(c.notes, 'build note'),
+    c.commits && plural(c.commits, 'code commit'),
+    c.photos && plural(c.photos, 'photo'),
+    c.measurements && plural(c.measurements, 'measurement'),
+  ].filter(Boolean) as string[];
+  const fieldWhere = field.length ? [`the field build (${field.map((f) => f.element).join(', ')})`] : [];
   const where = robots.map((r) => `${r.robotId === null ? 'shared work' : r.name} (${r.mechanisms.map((m) => m.name.toLowerCase()).join(', ')})`);
   const stepNames = steps
     .sort((a, b) => b.count - a.count)
     .map((s) => `${config.process.steps.find((p) => p.letter === s.letter)?.name ?? s.letter} ×${s.count}`);
   const who = c.people === 1 ? '1 person' : `${c.people} people`;
-  return `${who} logged ${list(what)} on ${list(where)}. Steps: ${stepNames.join(', ')}.`;
+  const stepsText = stepNames.length ? ` Steps: ${stepNames.join(', ')}.` : '';
+  return `${who} logged ${list(what)} on ${list([...where, ...fieldWhere])}.${stepsText}`;
 }

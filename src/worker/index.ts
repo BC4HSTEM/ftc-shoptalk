@@ -7,6 +7,7 @@ import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '.
 import { join, lockMentor, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
 import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, type CommitRow } from '../shared/commits';
+import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookEntry } from '../shared/notebook';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
@@ -362,7 +363,7 @@ app.get('/api/notebook', async (c) => {
   if (!/^\d{4}-\d{4}$/.test(season) || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) {
     return c.json({ ok: false, error: 'season is like 2026-2027; from and to are YYYY-MM-DD' }, 400);
   }
-  const [caps, comms] = await Promise.all([
+  const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
@@ -375,6 +376,12 @@ app.get('/api/notebook', async (c) => {
     )
       .bind(season, from, to)
       .all<Record<string, string | null>>(),
+    c.env.DB.prepare(
+      `SELECT id, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note, author, measured_at
+         FROM measurements WHERE season = ? AND session_date BETWEEN ? AND ?`,
+    )
+      .bind(season, from, to)
+      .all<Record<string, string | number | null>>(),
   ]);
   const entries: NotebookEntry[] = [
     ...caps.results.map((r) => ({
@@ -404,8 +411,78 @@ app.get('/api/notebook', async (c) => {
       at: String(r.committed_at),
       url: r.url ?? null,
     })),
+    ...meas.results.map((r) => ({
+      kind: 'measurement' as const,
+      id: String(r.id),
+      measureKind: r.kind === 'field' ? ('field' as const) : ('mechanism' as const),
+      robotId: (r.robot_id as string) ?? null,
+      subsystemId: (r.subsystem_id as string) ?? null,
+      element: (r.element as string) ?? null,
+      what: String(r.what),
+      value: Number(r.value),
+      unit: String(r.unit),
+      target: r.target === null ? null : Number(r.target),
+      tolerance: r.tolerance === null ? null : Number(r.tolerance),
+      method: (r.method as string) ?? null,
+      source: (r.source as string) ?? null,
+      stepId: (r.step_id as string) ?? null,
+      note: (r.note as string) ?? null,
+      author: String(r.author),
+      at: String(r.measured_at),
+    })),
   ];
   return c.json({ ok: true, season, days: buildNotebook(entries, config) });
+});
+
+// ---------------------------------------------------------------- measurements
+
+/** Save a measurement. Idempotent like captures: the phone makes the id. */
+app.post('/api/measurements', async (c) => {
+  const result = parseMeasurement(await readJson(c), config);
+  if (!result.ok) return c.json({ ok: false, errors: result.errors }, 400);
+  const m = result.row;
+  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(m.author_id).first<{ name: string }>();
+  if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster'] }, 400);
+  const { meta } = await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO measurements
+       (id, season, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note,
+        author, author_id, measured_at, session_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(m.id, m.season, m.kind, m.robot_id, m.subsystem_id, m.element, m.what, m.value, m.unit, m.target, m.tolerance, m.method, m.source,
+      m.step_id, m.note, person.name, m.author_id, m.measured_at, m.session_date)
+    .run();
+  return c.json({ ok: true, id: m.id, created: meta.changes > 0 }, meta.changes > 0 ? 201 : 200);
+});
+
+/** A season's measurements, newest first, filtered by kind, robot or subsystem; plus field elements used so far. */
+app.get('/api/measurements', async (c) => {
+  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const kind = c.req.query('kind');
+  const robot = c.req.query('robot');
+  const sub = c.req.query('subsystem');
+  const where = ['season = ?'];
+  const args: string[] = [season];
+  if (kind) (where.push('kind = ?'), args.push(kind));
+  if (robot) (where.push('robot_id = ?'), args.push(robot));
+  if (sub) (where.push('subsystem_id = ?'), args.push(sub));
+  const [list, elements] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, kind, robot_id AS robotId, subsystem_id AS subsystemId, element, what, value, unit, target, tolerance, method, source,
+              step_id AS stepId, note, author, measured_at AS measuredAt
+         FROM measurements WHERE ${where.join(' AND ')} ORDER BY measured_at DESC LIMIT 500`,
+    )
+      .bind(...args)
+      .all(),
+    c.env.DB.prepare(`SELECT DISTINCT element FROM measurements WHERE season = ? AND element IS NOT NULL ORDER BY element`).bind(season).all<{ element: string }>(),
+  ]);
+  return c.json({ ok: true, season, measurements: list.results, elements: elements.results.map((e) => e.element) });
+});
+
+/** Mentors can remove a wrong measurement. */
+app.delete('/api/admin/measurements/:id', async (c) => {
+  const { meta } = await c.env.DB.prepare('DELETE FROM measurements WHERE id = ?').bind(c.req.param('id')).run();
+  return meta.changes ? c.json({ ok: true }) : fail(c, { status: 404, error: 'No such measurement' });
 });
 
 /** A robot's mechanisms and their details, from its Workbench profile. */
