@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { errorText, fetchRoster, setAuthor, type Person } from '../api';
+import { navigate } from '../router';
 
 /**
  * "Who's talking?" Names come from the team roster, which mentors manage at /admin/roster.
@@ -23,6 +24,7 @@ export function NamePicker({ onPicked }: { onPicked: (p: Person) => void }) {
 
   return (
     <main className="name-picker">
+      <button className="link" onClick={() => navigate('/')}>‹ Robots</button>
       <h1>Who's talking?</h1>
       {error && <p className="error">{error}</p>}
       {people === null && !error && <p>Loading names…</p>}
