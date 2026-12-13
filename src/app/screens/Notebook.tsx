@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText, type PublicConfig } from '../api';
-import type { MechanismDay, NotebookDay, NotebookEntry } from '../../shared/notebook';
+import { describeMeasurement, verdict } from '../../shared/measurements';
+import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
 
 type Season = { id: string; name: string };
@@ -79,6 +80,7 @@ function Day({ day, config }: { day: NotebookDay; config: PublicConfig }) {
           </section>
         );
       })}
+      {day.field.length > 0 && <FieldBuild field={day.field} config={config} />}
     </article>
   );
 }
@@ -129,6 +131,8 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                       )}
                     </small>
                   </>
+                ) : e.kind === 'measurement' ? (
+                  <MeasurementLine m={e} time={time} />
                 ) : (
                   <>
                     {e.transcript && <p className="said">“{e.transcript}”</p>}
@@ -146,5 +150,50 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
         })}
       </ul>
     </div>
+  );
+}
+
+function MeasurementLine({ m, time }: { m: NotebookMeasurement; time: string }) {
+  const v = verdict(m.value, m.target, m.tolerance);
+  return (
+    <>
+      <p>
+        📏 <strong>{m.what}</strong>: {describeMeasurement(m)} {v && <span className={`verdict ${v}`}>{v === 'pass' ? '✓' : '✗'}</span>}
+      </p>
+      {(m.method || m.source) && <p className="hint">{[m.method && `How: ${m.method}`, m.source && `Target from: ${m.source}`].filter(Boolean).join(' · ')}</p>}
+      {m.note && <p>{m.note}</p>}
+      <small>
+        {time} · {m.author} · measurement
+      </small>
+    </>
+  );
+}
+
+/** The team's practice field, element by element, checked against the manual's numbers. */
+function FieldBuild({ field, config }: { field: FieldElementDay[]; config: PublicConfig }) {
+  return (
+    <section className="nb-robot" style={{ borderColor: '#c9d3e6' }}>
+      <h3>Field build</h3>
+      {field.map((f) => (
+        <div key={f.element} className="nb-mech">
+          <h4>{f.element[0].toUpperCase() + f.element.slice(1)}</h4>
+          <div className="nb-track">
+            <ul>
+              {f.measurements.map((m) => {
+                const step = config.process.steps.find((s) => s.id === m.stepId);
+                return (
+                  <li key={m.id}>
+                    <span className="mini-tile" style={{ background: step?.color ?? '#2a3958' }}>{step?.letter ?? '📏'}</span>
+                    <div>
+                      <MeasurementLine m={m} time={new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }

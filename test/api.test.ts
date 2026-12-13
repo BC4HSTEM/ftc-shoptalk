@@ -251,3 +251,23 @@ describe('robot profiles and the notebook', () => {
     expect((await phone()('/api/notebook')).status).toBe(401);
   });
 });
+
+describe('measurement routes', () => {
+  it('saves once, lists with filters and elements, and lets mentors delete', async () => {
+    const m = await mentorPhone();
+    const kim = (await m('/api/admin/roster', { body: { name: 'Kim' } })).body.person;
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const body = { id: crypto.randomUUID(), kind: 'field', element: 'Hive', what: 'height', value: 30, unit: 'in', target: 30, tolerance: 0.25, authorId: kim.id, measuredAt: '2026-12-13T20:00:00Z' };
+    expect((await p('/api/measurements', { body })).status).toBe(201);
+    expect((await p('/api/measurements', { body })).body).toMatchObject({ created: false });
+    expect((await p('/api/measurements', { body: { ...body, id: crypto.randomUUID(), authorId: 99999 } })).status).toBe(400);
+    const list = (await p('/api/measurements?kind=field&season=2026-2027')).body;
+    expect(list.measurements[0]).toMatchObject({ element: 'hive', author: 'Kim', value: 30 });
+    expect(list.elements).toContain('hive');
+    const nb = (await p('/api/notebook?season=2026-2027')).body;
+    expect(nb.days.find((d: { date: string }) => d.date === '2026-12-13').field[0].element).toBe('hive');
+    expect((await p(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(403);
+    expect((await m(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(200);
+  });
+});

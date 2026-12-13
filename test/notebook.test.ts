@@ -69,7 +69,7 @@ describe('buildNotebook', () => {
     expect(days[2].robots[0].mechanisms[0].name).toBe('General');
   });
   it('writes an overview with counts, robots, mechanisms and steps', () => {
-    expect(days[1].counts).toEqual({ notes: 4, commits: 2, photos: 2, people: 3 });
+    expect(days[1].counts).toEqual({ notes: 4, commits: 2, photos: 2, measurements: 0, people: 3 });
     expect(days[1].overview).toBe(
       '3 people logged 4 build notes, 2 code commits and 2 photos on Green Bot (intake, launcher) and shared work (software). ' +
         'Steps: Rapid Prototype & Build ×5, Test & Measure ×1.',
