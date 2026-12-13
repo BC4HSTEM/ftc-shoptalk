@@ -55,12 +55,26 @@ export function newToken(): string {
 }
 
 /**
+ * How a code is compared, so phone keyboards can't break it: case is ignored, runs of spaces count as
+ * one, and "smart" punctuation (– — ’ “) counts as the plain character (- ' ").
+ */
+export function normalizeCode(s: string): string {
+  return s
+    .normalize('NFKC')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
  * Compares a typed secret with the real one without leaking, through timing, how much matched.
- * Hashing first makes both sides the same length. Case and surrounding spaces are ignored, because
- * students type the code on phone keyboards.
+ * Hashing first makes both sides the same length.
  */
 export async function sameSecret(typed: string, actual: string): Promise<boolean> {
-  const [a, b] = await Promise.all([sha256(typed.trim().toLowerCase()), sha256(actual.trim().toLowerCase())]);
+  const [a, b] = await Promise.all([sha256(normalizeCode(typed)), sha256(normalizeCode(actual))]);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;

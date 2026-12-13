@@ -35,6 +35,7 @@ export function Join({ config, onJoined }: { config: PublicConfig; onJoined: () 
         <input
           autoFocus
           autoCapitalize="none"
+          autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           placeholder="Team code"

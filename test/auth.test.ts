@@ -73,6 +73,10 @@ describe('sameSecret', () => {
   it('ignores case and surrounding spaces', async () => {
     expect(await sameSecret('  carrot-hive-42 ', JOIN)).toBe(true);
   });
+  it('accepts what phone keyboards do to dashes, apostrophes and spaces', async () => {
+    expect(await sameSecret('Carrot\u2013Hive\u201442', JOIN)).toBe(true); // en and em dash
+    expect(await sameSecret('team\u2019s  code', "team's code")).toBe(true); // curly apostrophe, double space
+  });
   it('rejects a different code', async () => {
     expect(await sameSecret('carrot-hive-43', JOIN)).toBe(false);
   });
