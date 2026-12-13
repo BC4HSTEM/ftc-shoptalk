@@ -8,12 +8,13 @@ import { app, type Env } from '../src/worker/index';
 
 const JOIN = 'Carrot-Hive-42';
 const PIN = '7319';
+const INGEST = 'test-ingest-token-0123456789';
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 
 beforeAll(async () => {
   proxy = await getPlatformProxy<Env>({ persist: false });
-  env = { ...proxy.env, JOIN_CODE: JOIN, MENTOR_PIN: PIN };
+  env = { ...proxy.env, JOIN_CODE: JOIN, MENTOR_PIN: PIN, INGEST_TOKEN: INGEST };
   for (const f of readdirSync('migrations').sort()) {
     const sql = readFileSync(`migrations/${f}`, 'utf8').replace(/--.*$/gm, '');
     const statements = sql.split(';').map((s) => s.trim()).filter(Boolean);
@@ -171,5 +172,46 @@ describe('sign out', () => {
     await p('/api/join', { body: { code: JOIN } });
     await p('/api/signout', { method: 'POST' });
     expect((await p('/api/roster')).status).toBe(401);
+  });
+});
+
+describe('commit ingest (GitHub Action)', () => {
+  const push = (token: string, body: unknown) =>
+    app.request(
+      '/api/ingest/commits',
+      { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) },
+      env,
+    );
+  const body = {
+    repo: 'BC4HSTEM/bc4hstem-2026-2027-biobuzz',
+    branch: 'bots/mentors/main',
+    commits: [
+      { sha: 'aaaaaaa1', message: 'R(leds): show the alliance color\n\nDid: called showAlliance', author: 'Alex', timestamp: '2026-12-13T20:00:00Z', url: 'https://github.com/x/y/commit/aaaaaaa1' },
+      { sha: 'aaaaaaa2', message: "Merge branch 'main'", author: 'Alex', timestamp: '2026-12-13T20:01:00Z' },
+      { sha: 'aaaaaaa3', message: 'wip', author: 'Alex', timestamp: '2026-12-13T20:02:00Z' },
+    ],
+  };
+
+  it('needs the ingest token, not a cookie', async () => {
+    expect((await push('wrong', body)).status).toBe(401);
+  });
+  it('refuses other repos', async () => {
+    expect((await push(INGEST, { ...body, repo: 'someone/else' })).status).toBe(400);
+  });
+  it('stores PARTY commits once and says why others were skipped', async () => {
+    const first = (await (await push(INGEST, body)).json()) as Record<string, any>;
+    expect(first).toMatchObject({ ok: true, received: 3, stored: 1, alreadyHad: 0 });
+    expect(first.skipped.map((s: { reason: string }) => s.reason)).toEqual(['merge, revert or fixup', 'not a PARTY commit']);
+    const again = (await (await push(INGEST, body)).json()) as Record<string, any>;
+    expect(again).toMatchObject({ stored: 0, alreadyHad: 1 });
+
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const { commits } = (await p('/api/commits?date=2026-12-13')).body;
+    expect(commits).toHaveLength(1);
+    expect(commits[0]).toMatchObject({ robotId: 'mentors', subsystemId: 'leds', stepId: 'rapid-prototype', sections: { did: 'called showAlliance' } });
+  });
+  it('commits are not readable without joining', async () => {
+    expect((await phone()('/api/commits')).status).toBe(401);
   });
 });

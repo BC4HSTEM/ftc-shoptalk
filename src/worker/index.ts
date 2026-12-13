@@ -6,6 +6,7 @@ import { isSessionDate, parseCapture, sessionDate } from '../shared/capture';
 import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '../shared/roster';
 import { join, lockMentor, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
 import { d1AuthStore } from './store';
+import { commitToRow, IngestSchema, type CommitRow } from '../shared/commits';
 
 export interface Env {
   DB: D1Database;
@@ -69,7 +70,55 @@ app.post('/api/join', async (c) => {
 
 // ---------------------------------------------------------------- joined phones only
 
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join']);
+// ---------------------------------------------------------------- GitHub Action (its own token, no cookie)
+
+const githubSource = config.plugins.sources.find((s) => s.type === 'github');
+
+/** PARTY commits pushed by the season repo's GitHub Action. Re-sending the same commit is a no-op. */
+app.post('/api/ingest/commits', async (c) => {
+  const expected = secret(c, githubSource?.ingestTokenSecret);
+  if (!expected) return fail(c, { status: 503, error: 'Commit ingest is not set up (no github source or ingest token).' });
+  const auth = c.req.header('authorization') ?? '';
+  if (!(await sameToken(auth.replace(/^Bearer\s+/i, ''), expected))) return fail(c, { status: 401, error: 'Bad ingest token' });
+
+  const parsed = IngestSchema.safeParse(await readJson(c));
+  if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
+  const { repo, branch, commits } = parsed.data;
+  if (githubSource && githubSource.repo.toLowerCase() !== repo.toLowerCase()) {
+    return fail(c, { status: 400, error: `This ShopTalk reads commits from ${githubSource.repo}, not ${repo}.` });
+  }
+
+  const rows: CommitRow[] = [];
+  const skipped: { sha: string; reason: string }[] = [];
+  for (const commit of commits) {
+    const r = commitToRow(commit, repo, branch, config, githubSource?.branchRobots);
+    if (r.ok) rows.push(r.row);
+    else skipped.push({ sha: r.sha, reason: r.reason });
+  }
+  let stored = 0;
+  if (rows.length) {
+    const insert = c.env.DB.prepare(
+      `INSERT OR IGNORE INTO commits
+         (sha, repo, branch, robot_id, subsystem_id, area, step_id, summary, sections, author, committed_at, session_date, season, url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const results = await c.env.DB.batch(
+      rows.map((r) => insert.bind(r.sha, r.repo, r.branch, r.robot_id, r.subsystem_id, r.area, r.step_id, r.summary, r.sections, r.author, r.committed_at, r.session_date, r.season, r.url)),
+    );
+    stored = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+  }
+  return c.json({ ok: true, received: commits.length, stored, alreadyHad: rows.length - stored, skipped });
+});
+
+/** Constant-time comparison for machine tokens (no case folding, unlike join codes). */
+async function sameToken(a: string, b: string) {
+  const [x, y] = await Promise.all([sha256(a), sha256(b)]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0 && a.length > 0;
+}
+
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits']);
 
 app.use('/api/*', async (c, next) => {
   if (OPEN.has(c.req.path)) return next();
@@ -193,10 +242,10 @@ app.post('/api/captures', async (c) => {
   if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster (that person is not on it, or was removed)'] }, 400);
   const { meta } = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO captures
-       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, note, has_audio, photo_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.note, r.has_audio, r.photo_count)
+    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count)
     .run();
 
   return c.json({ ok: true, id: r.id, created: meta.changes > 0, sessionDate: r.session_date, photoStorage: Boolean(c.env.MEDIA) });
@@ -228,6 +277,20 @@ app.put('/api/captures/:id/photos/:n', async (c) => {
     .bind(key, id, `"${key}"`)
     .run();
   return c.json({ ok: true, key });
+});
+
+/** PARTY commits for one practice day (defaults to today in the team time zone). */
+app.get('/api/commits', async (c) => {
+  const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), config.team.timezone);
+  if (!isSessionDate(date)) return c.json({ ok: false, error: 'date must be YYYY-MM-DD' }, 400);
+  const { results } = await c.env.DB.prepare(
+    `SELECT sha, branch, robot_id AS robotId, subsystem_id AS subsystemId, area, step_id AS stepId, summary, sections,
+            author, committed_at AS committedAt, url
+       FROM commits WHERE session_date = ? ORDER BY committed_at DESC`,
+  )
+    .bind(date)
+    .all<Record<string, unknown> & { sections: string }>();
+  return c.json({ ok: true, date, commits: results.map((r) => ({ ...r, sections: JSON.parse(r.sections) })) });
 });
 
 /** Captures for one practice day (defaults to today in the team time zone). */
