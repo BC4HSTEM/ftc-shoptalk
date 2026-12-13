@@ -116,15 +116,40 @@ main.notebook { max-width: 980px; }
 .notebook-bar select { font: inherit; color: inherit; background: #1b2740; border: 1px solid #2a3958; border-radius: 10px; padding: 8px; }
 .notebook-bar .links { margin: 0; flex-wrap: wrap; gap: 12px; }
 .export-links { font-size: 0.9rem; opacity: 0.85; margin: 0 0 12px; }
-.nb-day { border-top: 1px solid #2a3958; padding-top: 12px; margin-top: 20px; }
-.nb-day h2 { margin: 0 0 6px; }
+.nb-day { border-top: 1px solid #2a3958; padding-top: 10px; margin-top: 10px; }
+.nb-day h2 { margin: 0; font-size: 1.2rem; }
+.nb-day > summary, .nb-mech > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; list-style: none; }
+.nb-day > summary::-webkit-details-marker, .nb-mech > summary::-webkit-details-marker, .nb-commit > summary::-webkit-details-marker { display: none; }
+.nb-day > summary::before, .nb-mech > summary::before { content: '▸'; color: #8a96ad; width: 1em; }
+.nb-day[open] > summary::before, .nb-mech[open] > summary::before { content: '▾'; }
+.nb-day > summary .hint, .nb-mech > summary .hint { font-size: 0.85rem; }
+.nb-day[open] > summary { margin-bottom: 6px; }
+.nb-commit > summary { cursor: pointer; list-style: none; }
+.nb-commit > summary::after { content: ' ▸ why'; color: #8a96ad; font-size: 0.8rem; font-weight: 400; }
+.nb-commit[open] > summary::after { content: ' ▾'; }
+.nb-cal { background: #16213a; border-radius: 12px; padding: 8px 10px 10px; margin: 0 0 12px; max-width: 420px; }
+.nb-cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.nb-cal-head .link { font-size: 1.4rem; padding: 0 10px; }
+.nb-cal-head .link:disabled { opacity: 0.25; }
+.nb-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.nb-cal-wd { color: #8a96ad; font-size: 0.75rem; }
+.nb-cal-day { height: 40px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; font-size: 0.9rem; line-height: 1.1; padding: 0; }
+.nb-cal-day.empty { color: #4a5878; }
+.nb-cal-day.has { background: #24365c; color: #fff; border: 1px solid #3a5288; cursor: pointer; }
+.nb-cal-day.has small { font-size: 0.65rem; color: #8fb3ff; }
+.nb-cal-day.picked { background: #8fb3ff; color: #0f1729; }
+.nb-cal-day.picked small { color: #0f1729; }
 .nb-overview { color: #c9d3e6; margin: 0 0 8px; }
 .mini-tile.wide { width: auto; padding: 0 8px; white-space: nowrap; }
 .nb-robot { border-left: 4px solid; padding-left: 12px; margin-top: 14px; }
 .nb-robot h3 { margin: 0 0 6px; }
-.nb-mech h4 { margin: 10px 0 4px; }
-.nb-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 640px) { .nb-tracks { grid-template-columns: 1fr; } }
+.nb-mech { margin-top: 8px; }
+.nb-mech h4 { margin: 0; }
+.nb-mech[open] > summary { margin-bottom: 6px; }
+.nb-tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+@media (max-width: 640px) { .nb-tracks { grid-template-columns: minmax(0, 1fr); } }
+.nb-track, .nb-track li > div { min-width: 0; }
+.nb-track dd { overflow-wrap: anywhere; }
 .nb-track { background: #16213a; border-radius: 10px; padding: 4px 10px 10px; }
 .nb-track .label { margin: 8px 0 6px; }
 .nb-track ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
