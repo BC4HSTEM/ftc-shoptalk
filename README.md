@@ -100,6 +100,16 @@ If someone pastes a real URL or key into the config, the check refuses it.
 4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
+## Game Watch
+Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's documents are listed with versions. For FTC, that's `https://ftc-resources.firstinspires.org/ftc/game`. Every hour the Worker reads the page, which is about 16 KB.
+- **First check.** It saves the manual, each section and each team update as the starting point. Nothing counts as new yet.
+- **Later checks.** A new team update, or a section whose version or date changed, does three things:
+  - shows a yellow banner on every phone until someone opens **Game manual**;
+  - is listed on that screen with a link to the official document;
+  - is posted to any Discord or Slack delivery whose webhook secret is set (`npx wrangler secret put DISCORD_WEBHOOK_URL`).
+- **If the page changes shape.** If fewer than 5 documents can be read, the check is saved as failed and nothing is marked as changed.
+- **Check now.** Mentors can run a check from the Game manual screen.
+
 ## Plug-ins
 | Kind | Built in (✅ ready · 🚧 planned) |
 |---|---|
@@ -119,7 +129,9 @@ If someone pastes a real URL or key into the config, the check refuses it.
 | 4 | On-device Whisper, plus your-own-key fallback | 🚧 |
 | 5 | Claude summarizer → step prompts | 🚧 |
 | 6 | Nightly digest → Google Docs, Discord | 🚧 |
-| 7 | GitHub commits as a source | 🚧 |
+| 7 | GitHub commits as a source | ✅ |
+| 7a | Notebook by season, day, robot and mechanism, with a calendar, measurements and Markdown/CSV export | ✅ |
+| 7b | Game Watch: manual and team-update changes | ✅ |
 | 8 | Checkpoint timers | 🚧 |
 | 9 | BAND sign-in and posting (spike) | 🚧 |
 | 10 | **Station mode** | 🚧 planned |

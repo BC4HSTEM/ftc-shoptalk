@@ -12,6 +12,7 @@ import { buildNotebook, type NotebookEntry } from '../shared/notebook';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
+import { checkGame } from './gamewatch';
 
 export interface Env {
   DB: D1Database;
@@ -545,8 +546,40 @@ app.get('/api/captures', async (c) => {
   return c.json({ ok: true, date, captures: results });
 });
 
+// ---------------------------------------------------------------- Game Watch
+
+/**
+ * What changed in the game manual and team updates (newest first), the documents being watched, and the
+ * last check. `since` (an ISO time) limits changes to ones found after it, for the app's banner.
+ */
+app.get('/api/game', async (c) => {
+  const since = c.req.query('since') ?? '';
+  const [changes, docs, state] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, path, url, title, grp AS "group", kind, old_version AS oldVersion, new_version AS newVersion, updated, found_at AS foundAt
+         FROM game_changes WHERE found_at > ? ORDER BY found_at DESC, id DESC LIMIT 50`,
+    )
+      .bind(since)
+      .all(),
+    c.env.DB.prepare(`SELECT path, url, title, grp AS "group", version, updated FROM game_items ORDER BY grp, path`).all(),
+    c.env.DB.prepare(`SELECT checked_at AS checkedAt, ok, error, item_count AS itemCount FROM game_watch_state WHERE id = 1`).first(),
+  ]);
+  return c.json({
+    ok: true,
+    watching: config.gameWatch?.url ?? null,
+    state: state ? { ...state, ok: Boolean(state.ok) } : null,
+    changes: changes.results,
+    documents: docs.results,
+  });
+});
+
+/** Check the game page now instead of waiting for the hourly check. */
+app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, config)));
+
 export default {
   fetch: app.fetch,
-  // Nightly session digest (milestone 6).
-  async scheduled(_event: ScheduledController, _env: Env, _ctx: ExecutionContext) {},
+  // Hourly: Game Watch. (The nightly session digest joins it in milestone 6.)
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(checkGame(env, config).then(() => undefined));
+  },
 } satisfies ExportedHandler<Env>;

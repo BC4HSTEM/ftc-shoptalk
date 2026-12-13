@@ -5,6 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
+import { checkGame } from '../src/worker/gamewatch';
+import { loadConfig } from '../src/shared/config/load';
+import teamConfig from '../shoptalk.config.json';
 
 const JOIN = 'Carrot-Hive-42';
 const PIN = '7319';
@@ -286,5 +289,46 @@ describe('measurement routes', () => {
     expect(nb.days.find((d: { date: string }) => d.date === '2026-12-13').field[0].element).toBe('hive');
     expect((await p(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(403);
     expect((await m(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(200);
+  });
+});
+
+describe('Game Watch', () => {
+  const page = readFileSync('test/fixtures/ftc-game-page.html', 'utf8');
+  const later = page
+    .replace('<a href="/ftc/game/manual-11">Section 11: Game Rules (G)</a>\n- Version TU13 (updated Dec 11, 2026)', '<a href="/ftc/game/manual-11">Section 11: Game Rules (G)</a>\n- Version TU14 (updated Dec 17, 2026)')
+    .replace('<a href="/ftc/game/tu-13">', '<a href="/ftc/game/tu-14">Team Update 14</a>\n- Version TU14 (updated Dec 17, 2026)\n</li><li><a href="/ftc/game/tu-13">');
+  const config = loadConfig({ ...teamConfig, plugins: { ...teamConfig.plugins, deliveries: [{ type: 'discord' }] } });
+  const posted: string[] = [];
+  const fakeWeb = (html: string, status = 200) =>
+    (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).startsWith('https://discord.test/')) {
+        posted.push(JSON.parse(String(init?.body)).content);
+        return new Response(null, { status: 204 });
+      }
+      return new Response(html, { status });
+    }) as typeof fetch;
+
+  it('saves a starting point first, then finds what changed, alerts, and serves it', async () => {
+    const e = { ...env, DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
+    expect(later).not.toBe(page);
+    const first = await checkGame(e, config, fakeWeb(page), new Date('2026-12-13T23:00:00Z'));
+    expect(first).toMatchObject({ ok: true, baseline: true, changes: [] });
+    expect(await checkGame(e, config, fakeWeb('<p>down for maintenance</p>'))).toMatchObject({ ok: false, error: expect.stringMatching(/layout may have changed/) });
+    expect(await checkGame(e, config, fakeWeb('', 503))).toMatchObject({ ok: false, error: expect.stringMatching(/answered 503/) });
+
+    const second = await checkGame(e, config, fakeWeb(later), new Date('2026-12-18T00:00:00Z'));
+    expect(second.changes.map((c) => c.path).sort()).toEqual(['/ftc/game/manual-11', '/ftc/game/tu-14']);
+    expect(second.alerted).toEqual(['discord']);
+    expect(posted[0]).toContain('Changed: Section 11: Game Rules (G), TU13 → TU14 (Dec 17, 2026)');
+    expect(posted[0]).toContain('New: Team Update 14 (Dec 17, 2026)');
+
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const g = (await p('/api/game')).body;
+    expect(g.state).toMatchObject({ ok: true, itemCount: 32 });
+    expect(g.changes).toHaveLength(2);
+    expect(g.documents.find((d: { path: string }) => d.path === '/ftc/game/manual-11')).toMatchObject({ version: 'TU14', group: 'Manual Sections' });
+    expect((await p('/api/game?since=2026-12-18T00:00:00.000Z')).body.changes).toHaveLength(0);
+    expect((await p('/api/admin/game/check', { body: {} })).status).toBe(403);
   });
 });
