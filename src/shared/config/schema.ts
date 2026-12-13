@@ -90,6 +90,8 @@ export const AuthPluginSchema = z.discriminatedUnion('type', [
     type: z.literal('join-code'),
     /** Builders type the code, then pick their name from the roster. */
     codeSecret: secretName.default('JOIN_CODE'),
+    /** Mentors type this PIN on a joined phone to open the admin pages (roster, QR labels). */
+    mentorPinSecret: secretName.default('MENTOR_PIN'),
   }),
   z.object({ type: z.literal('band'), clientIdSecret: secretName.default('BAND_CLIENT_ID') }),
 ]);

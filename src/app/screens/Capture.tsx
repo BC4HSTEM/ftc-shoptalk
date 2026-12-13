@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PublicConfig } from '../api';
-import { getAuthor } from '../api';
+import { getAuthor, setAuthor, type PublicConfig } from '../api';
 import { Recorder } from '../components/Recorder';
 import { NamePicker } from '../components/NamePicker';
 import { QueueList } from '../components/QueueList';
@@ -13,7 +12,7 @@ type Props = { config: PublicConfig; robotId: string; subsystemId?: string };
 export function Capture({ config, robotId, subsystemId }: Props) {
   const robot = config.robots.find((r) => r.id === robotId);
   const subsystems = config.subsystems.filter((s) => !s.robots || s.robots.includes(robotId));
-  const [author, setAuthorState] = useState(getAuthor());
+  const [author, setAuthorState] = useState(getAuthor);
   const [stepId, setStepId] = useState<string | null>(null);
   const [subId, setSubId] = useState<string | undefined>(subsystemId);
   const [audio, setAudio] = useState<Blob | null>(null);
@@ -46,14 +45,14 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   }
 
   async function send() {
-    if (!step) return;
+    if (!step || !author) return;
     await enqueue({
       meta: {
         id: crypto.randomUUID(),
         robotId,
         subsystemId: subId,
         stepId: step.id,
-        author,
+        authorId: author.id,
         capturedAt: new Date().toISOString(),
         note: note.trim() || undefined,
         hasAudio: Boolean(audio),
@@ -75,8 +74,15 @@ export function Capture({ config, robotId, subsystemId }: Props) {
       <header className="capture-head" style={{ borderColor: robot.color }}>
         <button className="link" onClick={() => navigate('/')}>‹ Robots</button>
         <strong style={{ color: robot.color }}>{robot.name}</strong>
-        <button className="link" onClick={() => setAuthorState('')} title="Change name">
-          {author} ✎
+        <button
+          className="link"
+          onClick={() => {
+            setAuthor(null);
+            setAuthorState(null);
+          }}
+          title="Change name"
+        >
+          {author.name} ✎
         </button>
       </header>
 

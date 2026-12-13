@@ -1,8 +1,8 @@
-import type { PublicConfig } from '../api';
+import { errorText, signOut, type Me, type PublicConfig } from '../api';
 import { QueueList } from '../components/QueueList';
 import { navigate } from '../router';
 
-export function Home({ config }: { config: PublicConfig }) {
+export function Home({ config, me }: { config: PublicConfig; me: Me }) {
   return (
     <main>
       <p className="kicker">
@@ -20,8 +20,22 @@ export function Home({ config }: { config: PublicConfig }) {
       </div>
       <nav className="links">
         <button className="link" onClick={() => navigate('/today')}>Today's notes</button>
+        <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
       </nav>
+      <p className="note">
+        {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}
+        <button
+          className="link"
+          onClick={() => {
+            if (confirm('Sign this phone out of the team? You will need the team code again.')) {
+              signOut().then(() => location.reload(), (e) => alert(errorText(e)));
+            }
+          }}
+        >
+          Sign this phone out
+        </button>
+      </p>
       <QueueList config={config} />
     </main>
   );

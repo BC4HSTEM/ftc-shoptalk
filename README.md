@@ -2,11 +2,11 @@
 
 **Capture what builders actually did, in the moment.** Builders scan a QR code on the robot cart, pick their design step, *hold to talk*, snap a photo and send it. Every night, ShopTalk turns the day's voice notes, photos and code commits into a tidy engineering-notebook entry for each robot. It delivers them to Google Docs, Discord, Slack or Markdown.
 
-Built by **Partytime ^s (FTC #14169)** for our own team, and made so **any club can fork it**. Your design process, robots, timers and plug-ins all live in one config file.
+Built by **BC4HSTEM Partytime ^s (FTC #14169)** for our own team, and made so **any club can fork it**. Your design process, robots, timers and plug-ins all live in one config file.
 
 > 🚧 **v1 in progress.**
-> - Done: milestone 1 (config, presets, deploy) and milestone 2 (capture app: QR deep links, hold-to-talk, photos, offline queue, installable).
-> - Next: sign-in, then on-device transcription.
+> - Done: milestone 1 (config, presets, deploy), milestone 2 (capture app: QR deep links, hold-to-talk, photos, offline queue, installable) and milestone 3 (join code, roster, mentor PIN).
+> - Next: on-device transcription.
 
 ## Why
 End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice, recorded right after a test, captures far more than a form filled in at 7 pm.
@@ -41,8 +41,19 @@ npx wrangler r2 bucket create shoptalk-media
 # then uncomment the "r2_buckets" line in wrangler.jsonc and deploy again
 ```
 
+### Sign-in: join code, roster and mentor PIN
+Set two secrets once. Pick a join code that's easy to type but not guessable (e.g. three words), and a different mentor PIN:
+```bash
+npx wrangler secret put JOIN_CODE
+npx wrangler secret put MENTOR_PIN
+```
+- Each phone types the **join code** once and stays joined for 120 days. Ten wrong tries in 10 minutes locks that network out for the rest of the 10 minutes.
+- On each capture, students tap their name from the **roster**. Mentors manage it at **Home → Team roster** after typing the **mentor PIN** (mentor mode lasts 12 hours). Use first names or nicknames only.
+- The roster page also lists joined phones, so a mentor can sign out a lost one.
+- To change the join code, set the secret again. Phones that already joined stay joined; sign them out from the roster page if needed.
+
 ### QR labels
-Open `/admin/qr` on your deployed site and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
+Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
 
 ### Secrets
 API keys and webhook URLs **never** go in the config file. The config names a secret (for example `"webhookSecret": "DISCORD_WEBHOOK_URL"`), and you set its value once:
@@ -79,7 +90,7 @@ If someone pastes a real URL or key into the config, the check refuses it.
 |---|---|---|
 | 1 | Team config, presets, deploy button | ✅ |
 | 2 | Capture app: QR deep links, hold-to-talk, photos, offline queue, installable | ✅ |
-| 3 | Sign-in: Google (domain), join code + roster | 🚧 |
+| 3 | Sign-in: join code + roster + mentor PIN (Google sign-in later) | ✅ |
 | 4 | On-device Whisper, plus your-own-key fallback | 🚧 |
 | 5 | Claude summarizer → step prompts | 🚧 |
 | 6 | Nightly digest → Google Docs, Discord | 🚧 |

@@ -1,0 +1,175 @@
+/**
+ * The Worker's routes against a real (local, in-memory) D1 database from wrangler, with all migrations applied.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getPlatformProxy } from 'wrangler';
+import { app, type Env } from '../src/worker/index';
+
+const JOIN = 'Carrot-Hive-42';
+const PIN = '7319';
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let env: Env;
+
+beforeAll(async () => {
+  proxy = await getPlatformProxy<Env>({ persist: false });
+  env = { ...proxy.env, JOIN_CODE: JOIN, MENTOR_PIN: PIN };
+  for (const f of readdirSync('migrations').sort()) {
+    const sql = readFileSync(`migrations/${f}`, 'utf8').replace(/--.*$/gm, '');
+    const statements = sql.split(';').map((s) => s.trim()).filter(Boolean);
+    await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
+  }
+}, 30_000);
+afterAll(() => proxy?.dispose());
+
+/** A tiny client that keeps the session cookie, like a phone's browser. */
+function phone(ip = '10.0.0.1') {
+  let cookie = '';
+  return async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const res = await app.request(
+      path,
+      {
+        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      },
+      env,
+    );
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return { status: res.status, body: (await res.json()) as Record<string, any>, setCookie: set };
+  };
+}
+
+async function mentorPhone() {
+  const p = phone('10.0.0.9');
+  await p('/api/join', { body: { code: JOIN } });
+  await p('/api/mentor', { body: { pin: PIN } });
+  return p;
+}
+
+const capture = (authorId: number) => ({
+  id: crypto.randomUUID(),
+  robotId: 'green',
+  subsystemId: 'intake',
+  stepId: 'rapid-prototype',
+  authorId,
+  capturedAt: '2026-12-13T21:15:00.000Z',
+  note: 'Widened the roller gap to 4 cm',
+  hasAudio: false,
+  photoCount: 0,
+});
+
+describe('before joining', () => {
+  it('health, config and me are open', async () => {
+    const p = phone();
+    expect((await p('/api/health')).status).toBe(200);
+    expect((await p('/api/config')).body.joinCodeSet).toBe(true);
+    expect((await p('/api/me')).body).toMatchObject({ joined: false, role: null });
+  });
+  it('everything else says to join first', async () => {
+    const p = phone();
+    for (const path of ['/api/captures', '/api/roster', '/api/admin/roster']) {
+      expect((await p(path)).status, path).toBe(401);
+    }
+    expect((await p('/api/captures', { body: capture(1) })).status).toBe(401);
+  });
+});
+
+describe('joining', () => {
+  it('a wrong code is refused and sets no cookie', async () => {
+    const r = await phone()('/api/join', { body: { code: 'nope' } });
+    expect(r.status).toBe(401);
+    expect(r.setCookie).toBeNull();
+  });
+  it('the right code sets a secure, script-proof cookie', async () => {
+    const p = phone();
+    const r = await p('/api/join', { body: { code: ' carrot-hive-42 ' } });
+    expect(r.status).toBe(200);
+    expect(r.setCookie).toMatch(/^st_session=[\w-]{43};/);
+    expect(r.setCookie).toMatch(/HttpOnly/);
+    expect(r.setCookie).toMatch(/Secure/);
+    expect(r.setCookie).toMatch(/SameSite=Lax/);
+    expect((await p('/api/me')).body).toMatchObject({ joined: true, role: 'member' });
+    expect((await p('/api/roster')).status).toBe(200);
+  });
+  it('locks out an IP address after 10 wrong codes', async () => {
+    const p = phone('10.6.6.6');
+    for (let i = 0; i < 9; i++) expect((await p('/api/join', { body: { code: `x${i}` } })).status).toBe(401);
+    expect((await p('/api/join', { body: { code: 'x9' } })).status).toBe(429);
+    expect((await p('/api/join', { body: { code: JOIN } })).status).toBe(429);
+  });
+});
+
+describe('mentors', () => {
+  it('a member cannot open admin pages until the PIN is typed', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    expect((await p('/api/admin/roster')).status).toBe(403);
+    expect((await p('/api/mentor', { body: { pin: '0000' } })).status).toBe(401);
+    expect((await p('/api/mentor', { body: { pin: PIN } })).body).toMatchObject({ ok: true, role: 'mentor' });
+    expect((await p('/api/admin/roster')).status).toBe(200);
+    await p('/api/mentor', { method: 'DELETE' });
+    expect((await p('/api/admin/roster')).status).toBe(403);
+  });
+
+  it('manage the roster: add, refuse duplicates and bad names, rename, hide', async () => {
+    const m = await mentorPhone();
+    const add = await m('/api/admin/roster', { body: { name: 'Maya' } });
+    expect(add.status).toBe(201);
+    expect(add.body.person).toMatchObject({ name: 'Maya', role: 'student', active: true });
+    expect((await m('/api/admin/roster', { body: { name: 'maya' } })).status).toBe(409);
+    expect((await m('/api/admin/roster', { body: { name: 'maya@school.org' } })).status).toBe(400);
+    expect((await m('/api/admin/roster', { body: { name: 'Coach Alex', role: 'mentor' } })).body.person.role).toBe('mentor');
+
+    const id = add.body.person.id;
+    expect((await m(`/api/admin/roster/${id}`, { method: 'PATCH', body: { name: 'Maya R' } })).body.person.name).toBe('Maya R');
+    expect((await m(`/api/admin/roster/${id}`, { method: 'PATCH', body: { active: false } })).body.person.active).toBe(false);
+    const names = (await m('/api/roster')).body.people.map((p: { name: string }) => p.name);
+    expect(names).not.toContain('Maya R');
+    expect(names).toContain('Coach Alex');
+  });
+
+  it('can see joined phones and sign one out', async () => {
+    const m = await mentorPhone();
+    const lost = phone('10.0.0.50');
+    await lost('/api/join', { body: { code: JOIN } });
+    const { sessions } = (await m('/api/admin/sessions')).body;
+    expect(sessions.filter((s: { current: boolean }) => s.current)).toHaveLength(1);
+    for (const s of sessions.filter((s: { current: boolean }) => !s.current)) {
+      expect((await m(`/api/admin/sessions/${s.id}`, { method: 'DELETE' })).status).toBe(200);
+    }
+    expect((await lost('/api/me')).body.joined).toBe(false);
+    expect((await m('/api/me')).body.role).toBe('mentor');
+  });
+});
+
+describe('captures', () => {
+  it('need an active roster name, and store the name from the roster', async () => {
+    const m = await mentorPhone();
+    const sam = (await m('/api/admin/roster', { body: { name: 'Sam' } })).body.person;
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+
+    expect((await p('/api/captures', { body: capture(99999) })).status).toBe(400);
+    const c = capture(sam.id);
+    const saved = await p('/api/captures', { body: c });
+    expect(saved.body).toMatchObject({ ok: true, created: true });
+
+    const today = (await p('/api/captures?date=2026-12-13')).body.captures;
+    expect(today.find((x: { id: string }) => x.id === c.id)?.author).toBe('Sam');
+
+    // Hidden people can no longer be picked.
+    await m(`/api/admin/roster/${sam.id}`, { method: 'PATCH', body: { active: false } });
+    expect((await p('/api/captures', { body: capture(sam.id) })).status).toBe(400);
+  });
+});
+
+describe('sign out', () => {
+  it('ends the session', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    await p('/api/signout', { method: 'POST' });
+    expect((await p('/api/roster')).status).toBe(401);
+  });
+});

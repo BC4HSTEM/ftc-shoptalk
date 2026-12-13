@@ -1,7 +1,9 @@
 import type { ResolvedConfig } from '../shared/config/schema';
+import type { Role, RosterPerson } from '../shared/roster';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   photoStorage: boolean;
+  joinCodeSet: boolean;
 };
 
 const CONFIG_KEY = 'shoptalk.config';
@@ -21,6 +23,96 @@ export async function fetchConfig(): Promise<PublicConfig> {
   }
 }
 
+// ---------------------------------------------------------------- calling the server
+
+export type ApiError = { status: number; message: string };
+
+/** JSON request to the Worker. Throws ApiError with the server's own message when it says no. */
+export async function api<T = Record<string, unknown>>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(path, {
+      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+      headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch {
+    throw { status: 0, message: 'No connection. Try again when you have signal.' } satisfies ApiError;
+  }
+  const body = (await r.json().catch(() => ({}))) as { error?: string; errors?: string[] };
+  if (!r.ok) throw { status: r.status, message: body.error ?? body.errors?.join('; ') ?? `HTTP ${r.status}` } satisfies ApiError;
+  return body as T;
+}
+export const errorText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String(e.message) : String(e));
+
+// ---------------------------------------------------------------- sign-in
+
+export type Me = { joined: boolean; role: 'member' | 'mentor' | null; mentorUntil: string | null };
+const JOINED_KEY = 'shoptalk.joined';
+
+/**
+ * Whether this phone has joined. Offline, trust the last answer, so a joined phone can still
+ * record at a competition with no signal (captures wait in the queue).
+ */
+export async function fetchMe(): Promise<Me> {
+  try {
+    const me = await api<Me>('/api/me');
+    localStorage.setItem(JOINED_KEY, me.joined ? '1' : '');
+    return me;
+  } catch {
+    return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null };
+  }
+}
+export const joinTeam = async (code: string) => {
+  await api('/api/join', { body: { code } });
+  localStorage.setItem(JOINED_KEY, '1');
+};
+export const unlockMentor = (pin: string) => api<{ mentorUntil: string }>('/api/mentor', { body: { pin } });
+export const lockMentor = () => api('/api/mentor', { method: 'DELETE' });
+export async function signOut() {
+  await api('/api/signout', { method: 'POST' });
+  localStorage.removeItem(JOINED_KEY);
+  localStorage.removeItem(AUTHOR_KEY);
+}
+
+// ---------------------------------------------------------------- roster and who's talking
+
+export type Person = Pick<RosterPerson, 'id' | 'name' | 'role'>;
+const ROSTER_KEY = 'shoptalk.roster';
 const AUTHOR_KEY = 'shoptalk.author';
-export const getAuthor = () => localStorage.getItem(AUTHOR_KEY) ?? '';
-export const setAuthor = (name: string) => localStorage.setItem(AUTHOR_KEY, name.trim());
+
+/** Active roster names; the last copy is kept on the phone for offline use. */
+export async function fetchRoster(): Promise<Person[]> {
+  try {
+    const { people } = await api<{ people: Person[] }>('/api/roster');
+    localStorage.setItem(ROSTER_KEY, JSON.stringify(people));
+    return people;
+  } catch (e) {
+    const cached = localStorage.getItem(ROSTER_KEY);
+    if (cached) return JSON.parse(cached) as Person[];
+    throw e;
+  }
+}
+
+/** The person picked on this phone, as { id, name }. */
+export function getAuthor(): Person | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(AUTHOR_KEY) ?? 'null') as Person | null;
+    return p && typeof p.id === 'number' ? p : null; // ignores names saved before sign-in existed
+  } catch {
+    return null;
+  }
+}
+export const setAuthor = (p: Person | null) => (p ? localStorage.setItem(AUTHOR_KEY, JSON.stringify(p)) : localStorage.removeItem(AUTHOR_KEY));
+
+// ---------------------------------------------------------------- mentors
+
+export type AdminPerson = RosterPerson;
+export type PhoneSession = { id: string; label: string | null; createdAt: string; lastSeen: string; mentorUntil: string | null; current: boolean };
+
+export const adminRoster = () => api<{ people: AdminPerson[] }>('/api/admin/roster').then((r) => r.people);
+export const addPerson = (name: string, role: Role) => api<{ person: AdminPerson }>('/api/admin/roster', { body: { name, role } });
+export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active'>>) =>
+  api<{ person: AdminPerson }>(`/api/admin/roster/${id}`, { method: 'PATCH', body: patch });
+export const adminSessions = () => api<{ sessions: PhoneSession[] }>('/api/admin/sessions').then((r) => r.sessions);
+export const endSession = (id: string) => api(`/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });

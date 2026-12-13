@@ -1,48 +1,54 @@
-import { useState } from 'react';
-import { setAuthor } from '../api';
-
-const NAMES_KEY = 'shoptalk.names';
+import { useEffect, useState } from 'react';
+import { errorText, fetchRoster, setAuthor, type Person } from '../api';
 
 /**
- * "Who are you?" until real sign-in arrives (milestone 3).
- * Shared station phones remember everyone who has used them, so switching is one tap.
+ * "Who's talking?" Names come from the team roster, which mentors manage at /admin/roster.
+ * On a shared station phone, switching person is one tap.
  */
-export function NamePicker({ onPicked }: { onPicked: (name: string) => void }) {
-  const [names] = useState<string[]>(() => JSON.parse(localStorage.getItem(NAMES_KEY) ?? '[]'));
-  const [name, setName] = useState('');
+export function NamePicker({ onPicked }: { onPicked: (p: Person) => void }) {
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  function pick(n: string) {
-    const clean = n.trim();
-    if (!clean) return;
-    setAuthor(clean);
-    localStorage.setItem(NAMES_KEY, JSON.stringify([clean, ...names.filter((x) => x !== clean)].slice(0, 30)));
-    onPicked(clean);
+  useEffect(() => {
+    fetchRoster().then(setPeople, (e) => setError(errorText(e)));
+  }, []);
+
+  function pick(p: Person) {
+    setAuthor(p);
+    onPicked(p);
   }
+
+  const students = people?.filter((p) => p.role === 'student') ?? [];
+  const mentors = people?.filter((p) => p.role === 'mentor') ?? [];
 
   return (
     <main className="name-picker">
       <h1>Who's talking?</h1>
-      {names.length > 0 && (
+      {error && <p className="error">{error}</p>}
+      {people === null && !error && <p>Loading names…</p>}
+      {people?.length === 0 && <p>The roster is empty. A mentor adds names at Home → Team roster.</p>}
+      {students.length > 0 && (
         <div className="chips">
-          {names.map((n) => (
-            <button key={n} className="chip" onClick={() => pick(n)}>
-              {n}
+          {students.map((p) => (
+            <button key={p.id} className="chip" onClick={() => pick(p)}>
+              {p.name}
             </button>
           ))}
         </div>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          pick(name);
-        }}
-      >
-        <input autoFocus placeholder="Your first name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
-        <button type="submit" disabled={!name.trim()}>
-          That's me
-        </button>
-      </form>
-      <p className="note">First names only. Real sign-in is coming.</p>
+      {mentors.length > 0 && (
+        <>
+          <h2 className="label">Mentors</h2>
+          <div className="chips">
+            {mentors.map((p) => (
+              <button key={p.id} className="chip" onClick={() => pick(p)}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="note">Not on the list? Ask a mentor to add you.</p>
     </main>
   );
 }
