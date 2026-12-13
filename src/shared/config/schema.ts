@@ -116,9 +116,15 @@ export const SourcePluginSchema = z.discriminatedUnion('type', [
     repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
     /** Branch globs to read commits from. */
     branches: z.array(z.string()).default(['main', 'bots/**']),
-    /** Which robot a branch belongs to, e.g. { "bots/green/**": "green" }. */
+    /**
+     * Which robot a branch belongs to, e.g. { "bots/green/**": "green" }. Without a match, a branch named
+     * bots/<robot id>/... belongs to that robot, and any other branch is shared (no robot).
+     */
     branchRobots: z.record(z.string(), id).default({}),
+    /** Only for polling GitHub (not needed when a GitHub Action pushes commits). */
     tokenSecret: secretName.default('GITHUB_TOKEN'),
+    /** Shared secret the GitHub Action sends to POST /api/ingest/commits. */
+    ingestTokenSecret: secretName.default('INGEST_TOKEN'),
   }),
 ]);
 
@@ -151,6 +157,13 @@ export const TeamConfigSchema = z
       /** IANA time zone. Decides which "day" a practice session belongs to. */
       timezone: z.string().default('America/New_York'),
     }),
+    /**
+     * The competition season everything is filed under, e.g. { "id": "2026-2027", "name": "BIOBUZZ" }.
+     * Omit it and the season is worked out from the date (seasons start in September).
+     */
+    season: z
+      .object({ id: z.string().regex(/^\d{4}-\d{4}$/, 'Use years like 2026-2027'), name: z.string().min(1) })
+      .optional(),
     /** Name of a built-in preset (e.g. "party"), or a full process definition. */
     process: z.union([z.string(), ProcessSchema]),
     robots: z
@@ -163,6 +176,8 @@ export const TeamConfigSchema = z
           name: z.string().min(1),
           /** Limit to some robots; omit for all robots. */
           robots: z.array(id).optional(),
+          /** Other words for it in commit scopes, e.g. ["auto", "paths"] for autonomous: R(auto): ... */
+          aliases: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'Use lowercase words')).default([]),
         }),
       )
       .default([]),

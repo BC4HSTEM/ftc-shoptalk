@@ -56,6 +56,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
         capturedAt: new Date().toISOString(),
         note: note.trim() || undefined,
         hasAudio: Boolean(audio),
+        track: 'build',
         photoCount: photos.length,
       },
       audio,

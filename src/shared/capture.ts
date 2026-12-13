@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import type { ResolvedConfig } from './config/schema';
+import { seasonFor } from './season';
 
 export const CaptureSchema = z.object({
   id: z.uuid(),
@@ -16,6 +17,8 @@ export const CaptureSchema = z.object({
   capturedAt: z.iso.datetime({ offset: true }),
   note: z.string().max(4000).optional(),
   hasAudio: z.boolean(),
+  /** build = hardware, dev = code. Phone captures default to build. */
+  track: z.enum(['build', 'dev']).default('build'),
   photoCount: z.number().int().min(0).max(10),
 });
 export type Capture = z.infer<typeof CaptureSchema>;
@@ -36,6 +39,8 @@ export type CaptureRow = {
   author_id: number;
   captured_at: string;
   session_date: string;
+  season: string;
+  track: 'build' | 'dev';
   note: string | null;
   has_audio: number;
   photo_count: number;
@@ -65,6 +70,7 @@ export function parseCapture(
   if (!c.hasAudio && c.photoCount === 0 && !c.note?.trim()) errors.push('Empty capture: add a voice note, photo or note');
   if (errors.length) return { ok: false, errors };
 
+  const date = sessionDate(c.capturedAt, config.team.timezone);
   return {
     ok: true,
     capture: c,
@@ -75,7 +81,9 @@ export function parseCapture(
       step_id: c.stepId,
       author_id: c.authorId,
       captured_at: c.capturedAt,
-      session_date: sessionDate(c.capturedAt, config.team.timezone),
+      session_date: date,
+      season: seasonFor(config, date).id,
+      track: c.track,
       note: c.note?.trim() || null,
       has_audio: c.hasAudio ? 1 : 0,
       photo_count: c.photoCount,

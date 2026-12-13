@@ -6,6 +6,10 @@
     "program": "FTC",
     "timezone": "America/New_York"
   },
+  "season": {
+    "id": "2026-2027",
+    "name": "BIOBUZZ"
+  },
   "process": "party",
   "robots": [
     { "id": "mentors", "name": "Mentor Bot", "color": "#8a96ad" },
@@ -13,14 +17,15 @@
     { "id": "green", "name": "Green Bot", "color": "#3ddc97" }
   ],
   "subsystems": [
-    { "id": "drivetrain", "name": "Drivetrain" },
+    { "id": "drivetrain", "name": "Drivetrain", "aliases": ["drive"] },
     { "id": "intake", "name": "Intake" },
-    { "id": "launcher", "name": "Launcher" },
+    { "id": "launcher", "name": "Launcher", "aliases": ["shooter"] },
     { "id": "feeder", "name": "Feeder" },
     { "id": "pusher", "name": "Pusher" },
     { "id": "turret", "name": "Turret" },
-    { "id": "autonomous", "name": "Autonomous" },
-    { "id": "software", "name": "Software" },
+    { "id": "leds", "name": "LEDs", "aliases": ["led", "blinkin"] },
+    { "id": "autonomous", "name": "Autonomous", "aliases": ["auto", "paths", "pedro"] },
+    { "id": "software", "name": "Software", "aliases": ["teleop", "docs", "config", "ci", "robot", "sim", "simulation", "lab", "workbench", "dashboards", "game-pieces", "github", "tooling", "teamcode", "build", "mentors", "green", "orange"] },
     { "id": "strategy", "name": "Strategy" }
   ],
   "timers": { "checkpointMinutes": 45, "practiceSchedule": [] },
@@ -31,7 +36,7 @@
     "auth": [{ "type": "join-code" }],
     "transcriber": { "type": "browser-whisper", "model": "whisper-base.en" },
     "summarizer": { "type": "none" },
-    "sources": [],
+    "sources": [{ "type": "github", "repo": "BC4HSTEM/bc4hstem-2026-2027-biobuzz" }],
     "deliveries": [{ "type": "markdown" }]
   }
 }

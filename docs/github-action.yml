@@ -1,0 +1,29 @@
+# Sends each push's process-format commits (e.g. "R(intake): widen roller gap") to ShopTalk's notebook.
+# Needs the repo variable SHOPTALK_URL and the secret SHOPTALK_INGEST_TOKEN; skips quietly without them.
+name: ShopTalk notebook
+
+on:
+  push:
+    branches: ['main', 'bots/**']
+
+permissions:
+  contents: read
+
+jobs:
+  send-commits:
+    runs-on: ubuntu-latest
+    if: ${{ vars.SHOPTALK_URL != '' }}
+    steps:
+      - name: Send commits to ShopTalk
+        env:
+          SHOPTALK_URL: ${{ vars.SHOPTALK_URL }}
+          SHOPTALK_INGEST_TOKEN: ${{ secrets.SHOPTALK_INGEST_TOKEN }}
+        run: |
+          jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
+            '{repo: $repo, branch: $branch,
+              commits: [.commits[]? | {sha: .id, message: .message, author: .author.name, timestamp: .timestamp, url: .url}]}' \
+            "$GITHUB_EVENT_PATH" > payload.json
+          if [ "$(jq '.commits | length' payload.json)" = 0 ]; then echo "No commits in this push."; exit 0; fi
+          curl -sS --fail-with-body -X POST "$SHOPTALK_URL/api/ingest/commits" \
+            -H "authorization: Bearer $SHOPTALK_INGEST_TOKEN" -H 'content-type: application/json' \
+            --data-binary @payload.json

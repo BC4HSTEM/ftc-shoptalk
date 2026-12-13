@@ -52,6 +52,21 @@ npx wrangler secret put MENTOR_PIN
 - The roster page also lists joined phones, so a mentor can sign out a lost one.
 - To change the join code, set the secret again. Phones that already joined stay joined; sign them out from the roster page if needed.
 
+### Code commits in the notebook (GitHub)
+Commits written in your process format (e.g. `R(intake): widen roller gap`) become the **dev** side of each mechanism's notebook entries.
+1. In `shoptalk.config.json`, add `{ "type": "github", "repo": "owner/name" }` to `plugins.sources`. Branches named `bots/<robot id>/...` belong to that robot; other branches are shared. The scope in brackets picks the subsystem by `id` or `aliases`.
+2. Make a long random token and give it to both sides:
+   ```bash
+   TOKEN=$(openssl rand -hex 32)
+   printf '%s' "$TOKEN" | npx wrangler secret put INGEST_TOKEN
+   printf '%s' "$TOKEN" | gh secret set SHOPTALK_INGEST_TOKEN -R owner/name
+   gh variable set SHOPTALK_URL -R owner/name --body https://your-shoptalk.workers.dev
+   ```
+3. Add the workflow from [docs/github-action.yml](docs/github-action.yml) to the robot repo as `.github/workflows/shoptalk.yml`, on every branch that should report.
+4. Load older commits once: `SHOPTALK_URL=... SHOPTALK_INGEST_TOKEN=$TOKEN npx tsx scripts/backfill-commits.ts <repo path> owner/name`.
+
+Merges, reverts and commits that don't follow the format are skipped.
+
 ### QR labels
 Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
 
