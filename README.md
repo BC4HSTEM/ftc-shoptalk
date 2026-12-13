@@ -6,6 +6,7 @@ Built by **BC4HSTEM Partytime ^s (FTC #14169)** for our own team, and made so **
 
 > 🚧 **v1 in progress.**
 > - Done: milestone 1 (config, presets, deploy), milestone 2 (capture app: QR deep links, hold-to-talk, photos, offline queue, installable) and milestone 3 (join code, roster, mentor PIN).
+> - Also done: PARTY commits from GitHub, robot profiles and the notebook view.
 > - Next: on-device transcription.
 
 ## Why
@@ -66,6 +67,11 @@ Commits written in your process format (e.g. `R(intake): widen roller gap`) beco
 4. Load older commits once: `SHOPTALK_URL=... SHOPTALK_INGEST_TOKEN=$TOKEN npx tsx scripts/backfill-commits.ts <repo path> owner/name`.
 
 Merges, reverts and commits that don't follow the format are skipped.
+
+The same workflow sends `robot-profiles/<robot>.json` (from the Robot Workbench), which fills each robot's **Mechanism details** page. A robot's own `bots/<robot>/main` copy wins over copies on other branches.
+
+### The notebook
+**Home → Notebook** shows a season's entries by practice day, then robot, then mechanism, each split into **Dev (code)** and **Build (hardware)**, with an overview of what the day accomplished. Each robot's **details** link shows its mechanisms from its robot profile.
 
 ### QR labels
 Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
