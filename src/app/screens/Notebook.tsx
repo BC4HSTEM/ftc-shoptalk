@@ -8,6 +8,32 @@ import { navigate } from '../router';
 type Season = { id: string; name: string };
 const SECTION_LABELS: Record<string, string> = { problem: 'Problem', did: 'Did', result: 'Result', next: 'Next', rootCause: 'Root cause' };
 
+/** An AI draft of the PARTY entry, under the builder's own words. Numbers it can't find in them are marked. */
+function PartyDraft({ draft, config }: { draft: NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['party']>; config: PublicConfig }) {
+  const steps = config.process.steps.filter((s) => draft.steps[s.id]);
+  if (!steps.length) return null;
+  const mark = (text: string) =>
+    draft.flags.length
+      ? text.split(/(\d+(?:\.\d+)?)/).map((part, i) => (draft.flags.includes(part) ? <mark key={i} title="Not in the words above: check it">{part}</mark> : part))
+      : text;
+  return (
+    <details className="nb-party" open>
+      <summary>PARTY draft <span className="hint">AI · check it against the words above</span></summary>
+      <ul>
+        {steps.map((s) => (
+          <li key={s.id}>
+            <b style={{ background: s.color }}>{s.letter}</b>
+            <span>
+              <small>{s.name}</small> {mark(draft.steps[s.id])}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {draft.flags.length > 0 && <p className="hint">Highlighted numbers aren’t in the words above. Check them.</p>}
+    </details>
+  );
+}
+
 /** The documentation notebook: season → practice day → robot → mechanism, each with Dev and Build. */
 export function Notebook({ config }: { config: PublicConfig }) {
   const [seasons, setSeasons] = useState<Season[]>([]);
@@ -212,6 +238,7 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                   <>
                     {e.transcript && <p className="said">“{e.transcript}”</p>}
                     {e.note && <p>{e.note}</p>}
+                    {e.party && <PartyDraft draft={e.party} config={config} />}
                     {e.hasAudio && !e.transcript && <p className="hint">Voice note not transcribed yet</p>}
                     <small>
                       {time} · {e.author}

@@ -584,6 +584,22 @@
               "properties": {
                 "type": {
                   "type": "string",
+                  "const": "workers-ai"
+                },
+                "model": {
+                  "default": "@cf/openai/gpt-oss-120b",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
                   "const": "anthropic"
                 },
                 "model": {

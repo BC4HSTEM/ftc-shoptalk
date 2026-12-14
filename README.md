@@ -89,7 +89,8 @@ If someone pastes a real URL or key into the config, the check refuses it.
 
 ### Privacy (students are minors)
 - Voice is transcribed **on the phone** by default, so audio never leaves the device.
-- Cloud AI plug-ins (OpenAI or Groq Whisper, Claude, etc.) stay disabled until you set `privacy.cloudAiAllowed: true`. Get your team's and parents' approval first.
+- Cloud AI plug-ins (Workers AI, OpenAI or Groq Whisper, Claude, etc.) stay disabled until you set `privacy.cloudAiAllowed: true`. Get your team's and parents' approval first.
+- **PARTY drafts (`summarizer: workers-ai`).** After a capture's words arrive, Cloudflare Workers AI (on the account that already hosts ShopTalk) sorts them into a draft PARTY entry shown under the original words. Only the words are sent: never audio, photos or the author's name. Every number in the draft is checked against the words, and any it can't find is highlighted. Each note uses about 30–45 of the 10,000 free daily neurons. To switch it off, set `cloudAiAllowed` to false; to cut it off at the platform too, remove the `ai` binding from `wrangler.jsonc`.
 - Uploaded audio is deleted right after transcription (`audioRetentionHours: 0`), and photos expire after `photoRetentionDays`.
 - Follow your program's youth-protection and media policies.
 
@@ -116,7 +117,7 @@ Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's docum
 |---|---|
 | Sign-in | 🚧 Google (domain-restricted) · 🚧 join code + roster · 🚧 BAND (investigating) |
 | Transcribe | 🚧 on-device Whisper · 🚧 OpenAI / Groq with your own key |
-| Summarize | ✅ none (raw transcript) · 🚧 Claude / OpenAI with your own key |
+| Summarize | ✅ none (raw transcript) · ✅ Cloudflare Workers AI PARTY drafts (free allowance, numbers checked) · 🚧 Claude / OpenAI with your own key |
 | Sources | 🚧 GitHub commits (PARTY-formatted) |
 | Deliver | 🚧 Google Docs (tab per robot) · 🚧 Discord · 🚧 Slack · 🚧 BAND · 🚧 Markdown |
 | Photo storage | ✅ Cloudflare R2 (optional) · ✅ on the phone |
@@ -128,7 +129,8 @@ Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's docum
 | 2 | Capture app: QR deep links, hold-to-talk, photos, offline queue, installable | ✅ |
 | 3 | Sign-in: join code + roster + mentor PIN (Google sign-in later) | ✅ |
 | 4 | On-device Whisper, plus your-own-key fallback | 🚧 |
-| 5 | Claude summarizer → step prompts | 🚧 |
+| 5 | AI summarizer → PARTY draft per capture (Workers AI) | ✅ |
+| 5a | Claude summarizer | 🚧 |
 | 6 | Nightly digest → Google Docs, Discord | 🚧 |
 | 7 | GitHub commits as a source | ✅ |
 | 7a | Notebook by season, day, robot and mechanism, with a calendar, measurements and Markdown/CSV export | ✅ |

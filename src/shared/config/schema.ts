@@ -105,6 +105,11 @@ export const TranscriberPluginSchema = z.discriminatedUnion('type', [
 
 export const SummarizerPluginSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('none') }),
+  /**
+   * Cloudflare Workers AI, on the same account that hosts ShopTalk: no extra key or vendor, with a free daily
+   * allowance. Drafts a design-process entry from each capture's words; students check it.
+   */
+  z.object({ type: z.literal('workers-ai'), model: z.string().default('@cf/openai/gpt-oss-120b') }),
   z.object({ type: z.literal('anthropic'), model: z.string().default('claude-haiku-5-5'), apiKeySecret: secretName.default('ANTHROPIC_API_KEY') }),
   z.object({ type: z.literal('openai'), model: z.string(), apiKeySecret: secretName.default('OPENAI_API_KEY') }),
 ]);

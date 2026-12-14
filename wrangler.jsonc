@@ -14,6 +14,9 @@
   // is 10 GB). Without it, photos stay on the builders' phones. To enable:
   //   npx wrangler r2 bucket create shoptalk-media   then uncomment:
   // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shoptalk-media" }],
+  // Workers AI for the "workers-ai" summarizer plug-in (PARTY drafts). Free daily allowance on every account;
+  // only used when shoptalk.config.json allows cloud AI. Remove this line to cut it off at the platform level.
+  "ai": { "binding": "AI" },
   // Nightly digest check: runs hourly and builds the digest at the team's configured local time.
   "triggers": { "crons": ["0 * * * *"] },
   "observability": { "enabled": true }

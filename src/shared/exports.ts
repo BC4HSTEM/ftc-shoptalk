@@ -37,6 +37,11 @@ export function notebookMarkdown(days: NotebookDay[], season: { id: string; name
       return [head + link, ...parts];
     }
     if (e.kind === 'measurement' && (e.method || e.note)) return [head, ...[e.method && `  - Method: ${e.method}`, e.note && `  - Note: ${e.note}`].filter(Boolean) as string[]];
+    if (e.kind === 'capture' && e.party) {
+      const parts = config.process.steps.filter((s) => e.party!.steps[s.id]).map((s) => `  - ${s.letter} · ${s.name}: ${e.party!.steps[s.id]}`);
+      const check = e.party.flags.length ? [`  - Check these numbers: ${e.party.flags.join(', ')}`] : [];
+      return [head, '  - *PARTY draft (AI, check against the words above)*', ...parts, ...check];
+    }
     return [head];
   };
   for (const d of [...days].sort((a, b) => a.date.localeCompare(b.date))) {

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
 import { checkGame } from '../src/worker/gamewatch';
+import { draftParty, summarizerOn } from '../src/worker/partydraft';
 import { loadConfig } from '../src/shared/config/load';
 import teamConfig from '../shoptalk.config.json';
 
@@ -16,7 +17,7 @@ let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 
 beforeAll(async () => {
-  proxy = await getPlatformProxy<Env>({ persist: false });
+  proxy = await getPlatformProxy<Env>({ persist: false, remoteBindings: false });
   env = { ...proxy.env, JOIN_CODE: JOIN, MENTOR_PIN: PIN, INGEST_TOKEN: INGEST };
   for (const f of readdirSync('migrations').sort()) {
     const sql = readFileSync(`migrations/${f}`, 'utf8').replace(/--.*$/gm, '');
@@ -338,5 +339,50 @@ describe('Game Watch', () => {
     expect((await p('/api/game?since=2026-12-18T00:00:00.000Z')).body.changes).toHaveLength(0);
     expect((await p('/api/admin/game/check', { body: {} })).status).toBe(403);
     expect((await phone()('/api/game')).status).toBe(200);
+  });
+});
+
+describe('PARTY drafts (summarizer plug-in)', () => {
+  const on = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: true }, plugins: { ...teamConfig.plugins, summarizer: { type: 'workers-ai' } } });
+  const id = 'draft-test-1';
+  const seed = (transcript: string) =>
+    env.DB.prepare(
+      `INSERT OR REPLACE INTO captures (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, transcript)
+       VALUES (?, 'green', 'intake', 'pinpoint', 'Sam', NULL, '2026-12-13T20:00:00Z', '2026-12-13', '2026-2027', 'build', NULL, 1, 0, ?)`,
+    ).bind(id, transcript).run();
+  const row = () => env.DB.prepare('SELECT party, party_flags, party_model, party_error FROM captures WHERE id = ?').bind(id).first<Record<string, string | null>>();
+  const ids = on.process.steps.map((s) => s.id);
+  let sent = '';
+  const ai = (answer: string) => ({ run: async (_m: string, input: { messages: { content: string }[] }) => ((sent = input.messages[1].content), { response: answer }) }) as unknown as Ai;
+
+  it('is off unless the team allowed cloud AI and the binding exists', () => {
+    const off = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: false }, plugins: { ...teamConfig.plugins, summarizer: { type: 'none' } } });
+    expect(summarizerOn(off, { DB: env.DB, AI: ai('') })).toBeNull();
+    expect(summarizerOn(on, { DB: env.DB })).toBeNull();
+    expect(summarizerOn(on, { DB: env.DB, AI: ai('') })).toBe('@cf/openai/gpt-oss-120b');
+  });
+  it('sends only the words, saves the draft and flags numbers the builder never said', async () => {
+    await seed('intake jammed so we widened the gap from 3 to 4 centimeters and 9 of 10 went through');
+    await draftParty({ DB: env.DB, AI: ai(JSON.stringify({ [ids[0]]: 'Intake jams.', [ids[3]]: '9 of 10 went through at 3000 rpm.' })) }, on, id);
+    expect(sent).toBe('intake jammed so we widened the gap from 3 to 4 centimeters and 9 of 10 went through');
+    expect(sent).not.toContain('Sam');
+    const r = (await row())!;
+    expect(JSON.parse(r.party!)[ids[0]]).toBe('Intake jams.');
+    expect(JSON.parse(r.party_flags!)).toEqual(['3000']);
+    expect(r.party_error).toBeNull();
+  });
+  it('records an unusable answer or an AI error instead of throwing', async () => {
+    await seed('the launcher shots were landing short from the far zone today');
+    await draftParty({ DB: env.DB, AI: ai('I cannot help with that.') }, on, id);
+    expect((await row())!.party_error).toMatch(/not a usable entry/);
+    const broken = { run: async () => { throw new Error('quota used up'); } } as unknown as Ai;
+    await draftParty({ DB: env.DB, AI: broken }, on, id);
+    expect((await row())!.party_error).toBe('quota used up');
+  });
+  it('skips notes too short to sort', async () => {
+    await seed('ok');
+    await env.DB.prepare('UPDATE captures SET party = NULL, party_error = NULL WHERE id = ?').bind(id).run();
+    await draftParty({ DB: env.DB, AI: ai('{}') }, on, id);
+    expect((await row())!).toMatchObject({ party: null, party_error: null });
   });
 });

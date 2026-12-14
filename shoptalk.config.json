@@ -33,12 +33,12 @@
   ],
   "timers": { "checkpointMinutes": 45, "practiceSchedule": [] },
   "capture": { "maxVoiceSeconds": 90, "maxPhotos": 4 },
-  "privacy": { "cloudAiAllowed": false, "audioRetentionHours": 0, "photoRetentionDays": 30 },
+  "privacy": { "cloudAiAllowed": true, "audioRetentionHours": 0, "photoRetentionDays": 30 },
   "digest": { "time": "21:00" },
   "plugins": {
     "auth": [{ "type": "join-code" }],
     "transcriber": { "type": "browser-whisper", "model": "whisper-base.en" },
-    "summarizer": { "type": "none" },
+    "summarizer": { "type": "workers-ai", "model": "@cf/openai/gpt-oss-120b" },
     "sources": [{ "type": "github", "repo": "BC4HSTEM/bc4hstem-2026-2027-biobuzz" }],
     "deliveries": [{ "type": "markdown" }]
   }
