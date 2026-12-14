@@ -229,3 +229,10 @@ main.gameask { max-width: none; padding: 0; margin: 0; height: 100dvh; display: 
 .nb-party li b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: #111a2e; font-weight: 800; }
 .nb-party li small { display: block; color: #8a96ad; }
 .nb-party mark { background: #f05bb5; color: #111a2e; border-radius: 3px; padding: 0 2px; }
+.nb-party.checked { border-style: solid; border-color: #3ddc97; }
+.nb-party .link.small, .link.small { font-size: 0.85rem; padding: 4px 0; }
+.nb-party.editing { display: grid; gap: 8px; }
+.nb-party.editing label { display: grid; gap: 4px; font-size: 0.85rem; color: #8a96ad; }
+.nb-party.editing label span { display: flex; align-items: center; gap: 6px; }
+.nb-party.editing label b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: #111a2e; }
+.nb-party.editing textarea, .nb-party.editing select { font: inherit; font-size: 1rem; color: inherit; background: #1b2740; border: 1px solid #2a3958; border-radius: 8px; padding: 8px; width: 100%; box-sizing: border-box; }

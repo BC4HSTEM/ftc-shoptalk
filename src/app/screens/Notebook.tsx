@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { monthGrid, monthOf, monthTitle } from '../calendar';
-import { api, errorText, type PublicConfig } from '../api';
+import { api, errorText, fetchRoster, getAuthor, type Person, type PublicConfig } from '../api';
 import { describeMeasurement, verdict } from '../../shared/measurements';
 import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
@@ -8,28 +8,92 @@ import { navigate } from '../router';
 type Season = { id: string; name: string };
 const SECTION_LABELS: Record<string, string> = { problem: 'Problem', did: 'Did', result: 'Result', next: 'Next', rootCause: 'Root cause' };
 
-/** An AI draft of the PARTY entry, under the builder's own words. Numbers it can't find in them are marked. */
-function PartyDraft({ draft, config }: { draft: NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['party']>; config: PublicConfig }) {
-  const steps = config.process.steps.filter((s) => draft.steps[s.id]);
-  if (!steps.length) return null;
-  const mark = (text: string) =>
-    draft.flags.length
-      ? text.split(/(\d+(?:\.\d+)?)/).map((part, i) => (draft.flags.includes(part) ? <mark key={i} title="Not in the words above: check it">{part}</mark> : part))
-      : text;
-  return (
-    <details className="nb-party" open>
-      <summary>PARTY draft <span className="hint">AI · check it against the words above</span></summary>
-      <ul>
+type Party = NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['party']>;
+
+/**
+ * A capture's PARTY entry. An AI draft shows under the builder's words with numbers to check, until a student
+ * checks it: Edit, fix, pick your name, Save. Without a draft a student can write one by hand.
+ */
+function PartyEntry({ entry, config }: { entry: Extract<NotebookEntry, { kind: 'capture' }>; config: PublicConfig }) {
+  const [party, setParty] = useState<Party | null>(entry.party ?? null);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState<Record<string, string>>({});
+  const [people, setPeople] = useState<Person[]>([]);
+  const [who, setWho] = useState<number | ''>('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const steps = config.process.steps;
+
+  const startEdit = () => {
+    setText(Object.fromEntries(steps.map((s) => [s.id, party?.steps[s.id] ?? ''])));
+    setWho(getAuthor()?.id ?? '');
+    setError(null);
+    setEditing(true);
+    fetchRoster().then(setPeople, () => setPeople([]));
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      const r = await api<{ party: Party }>(`/api/captures/${entry.id}/party`, { method: 'PUT', body: { steps: text, checkedById: who } });
+      setParty({ ...r.party, model: party?.model ?? '' });
+      setEditing(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <div className="nb-party editing">
+        <strong>{party ? 'Check the PARTY entry' : 'Write the PARTY entry'}</strong>
         {steps.map((s) => (
+          <label key={s.id}>
+            <span><b style={{ background: s.color }}>{s.letter}</b> {s.name}</span>
+            <textarea rows={3} value={text[s.id] ?? ''} onChange={(e) => setText({ ...text, [s.id]: e.target.value })} />
+          </label>
+        ))}
+        <label>
+          <span>Checked by</span>
+          <select value={who} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">Pick your name</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="voice-actions">
+          <button disabled={saving || who === ''} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="secondary" onClick={() => setEditing(false)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+  if (!party) {
+    return entry.note || entry.transcript ? <button className="link small" onClick={startEdit}>+ Write PARTY entry</button> : null;
+  }
+  const shown = steps.filter((s) => party.steps[s.id]);
+  const checked = Boolean(party.checkedBy);
+  const mark = (t: string) =>
+    !checked && party.flags.length
+      ? t.split(/(\d+(?:\.\d+)?)/).map((part, i) => (party.flags.includes(part) ? <mark key={i} title="Not in the words above: check it">{part}</mark> : part))
+      : t;
+  return (
+    <details className={`nb-party${checked ? ' checked' : ''}`} open>
+      <summary>
+        {checked ? 'PARTY entry' : 'PARTY draft'}{' '}
+        <span className="hint">{checked ? `checked by ${party.checkedBy}` : 'AI · check it against the words above'}</span>
+      </summary>
+      <ul>
+        {shown.map((s) => (
           <li key={s.id}>
             <b style={{ background: s.color }}>{s.letter}</b>
-            <span>
-              <small>{s.name}</small> {mark(draft.steps[s.id])}
-            </span>
+            <span><small>{s.name}</small> {mark(party.steps[s.id])}</span>
           </li>
         ))}
       </ul>
-      {draft.flags.length > 0 && <p className="hint">Highlighted numbers aren’t in the words above. Check them.</p>}
+      {!checked && party.flags.length > 0 && <p className="hint">Highlighted numbers aren’t in the words above. Check them.</p>}
+      <button className="link small" onClick={startEdit}>{checked ? 'Edit' : 'Check and edit'}</button>
     </details>
   );
 }
@@ -238,7 +302,7 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                   <>
                     {e.transcript && <p className="said">“{e.transcript}”</p>}
                     {e.note && <p>{e.note}</p>}
-                    {e.party && <PartyDraft draft={e.party} config={config} />}
+                    <PartyEntry entry={e} config={config} />
                     {e.hasAudio && !e.transcript && <p className="hint">Voice note not transcribed yet</p>}
                     <small>
                       {time} · {e.author}

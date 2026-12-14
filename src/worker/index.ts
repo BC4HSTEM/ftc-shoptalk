@@ -325,6 +325,38 @@ app.put('/api/captures/:id/transcript', async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * A student checks the PARTY entry: saves the five steps as they want them (edited AI draft, or written by
+ * hand when there is no draft) under their roster name. From then on it is theirs; the AI never redrafts it.
+ */
+app.put('/api/captures/:id/party', async (c) => {
+  const body = await readJson(c);
+  const steps = body?.steps as Record<string, unknown> | undefined;
+  const ids = config.process.steps.map((s) => s.id);
+  if (!steps || typeof steps !== 'object' || Object.keys(steps).some((k) => !ids.includes(k)))
+    return fail(c, { status: 400, error: `Send { steps: { ${ids.join(', ')} }, checkedById }.` });
+  const clean: Record<string, string> = {};
+  for (const id of ids) {
+    const v = steps[id] ?? '';
+    if (typeof v !== 'string' || v.length > 2000) return fail(c, { status: 400, error: `${id}: text of at most 2,000 characters.` });
+    clean[id] = v.trim();
+  }
+  if (!Object.values(clean).some(Boolean)) return fail(c, { status: 400, error: 'Write at least one step.' });
+  const checkedById = Number(body?.checkedById);
+  const person = Number.isInteger(checkedById)
+    ? await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(checkedById).first<{ name: string }>()
+    : null;
+  if (!person) return fail(c, { status: 400, error: 'Pick your name from the roster first.' });
+  const at = new Date().toISOString();
+  const { meta } = await c.env.DB.prepare(
+    `UPDATE captures SET party = ?, party_flags = '[]', party_error = NULL, party_checked_by = ?, party_checked_at = ? WHERE id = ?`,
+  )
+    .bind(JSON.stringify(clean), person.name, at, c.req.param('id'))
+    .run();
+  if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture.' });
+  return c.json({ ok: true, party: { steps: clean, flags: [], checkedBy: person.name, checkedAt: at } });
+});
+
 /** Draft a capture's PARTY entry after the response is sent (only when the summarizer is on). */
 function draftLater(c: C, id: string) {
   if (!summarizerOn(config, c.env)) return;
@@ -442,7 +474,7 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
-              party, party_flags, party_model
+              party, party_flags, party_model, party_checked_by
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(season, from, to)
@@ -475,7 +507,12 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
       hasAudio: Boolean(r.has_audio),
       photoCount: Number(r.photo_count ?? 0),
       party: r.party
-        ? { steps: JSON.parse(String(r.party)) as Record<string, string>, flags: JSON.parse(String(r.party_flags ?? '[]')) as string[], model: String(r.party_model ?? '') }
+        ? {
+            steps: JSON.parse(String(r.party)) as Record<string, string>,
+            flags: JSON.parse(String(r.party_flags ?? '[]')) as string[],
+            model: String(r.party_model ?? ''),
+            checkedBy: (r.party_checked_by as string) ?? null,
+          }
         : null,
     })),
     ...comms.results.map((r) => ({

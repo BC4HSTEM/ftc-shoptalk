@@ -386,3 +386,33 @@ describe('PARTY drafts (summarizer plug-in)', () => {
     expect((await row())!).toMatchObject({ party: null, party_error: null });
   });
 });
+
+describe('checking a PARTY entry', () => {
+  it('saves the steps under a roster name, and the AI never redrafts it', async () => {
+    const m = await mentorPhone();
+    const riley = (await m('/api/admin/roster', { body: { name: 'Riley' } })).body.person;
+    const p = phone('10.0.0.7');
+    await p('/api/join', { body: { code: JOIN } });
+    const c = capture(riley.id);
+    await p('/api/captures', { body: c });
+    const url = `/api/captures/${c.id}/party`;
+
+    expect((await p(url, { method: 'PUT', body: { steps: { pinpoint: 'x' } } })).status).toBe(400); // no name
+    expect((await p(url, { method: 'PUT', body: { steps: { nope: 'x' }, checkedById: riley.id } })).status).toBe(400);
+    expect((await p(url, { method: 'PUT', body: { steps: { pinpoint: '  ' }, checkedById: riley.id } })).status).toBe(400);
+    expect((await p('/api/captures/nope/party', { method: 'PUT', body: { steps: { pinpoint: 'x' }, checkedById: riley.id } })).status).toBe(404);
+
+    const ok = await p(url, { method: 'PUT', body: { steps: { pinpoint: ' Gap too narrow. ', 'rapid-prototype': 'Widened to 4 cm.' }, checkedById: riley.id } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.party).toMatchObject({ checkedBy: 'Riley', steps: { pinpoint: 'Gap too narrow.', analyze: '', 'rapid-prototype': 'Widened to 4 cm.' } });
+
+    const on = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: true }, plugins: { ...teamConfig.plugins, summarizer: { type: 'workers-ai' } } });
+    let called = false;
+    await draftParty({ DB: env.DB, AI: { run: async () => ((called = true), { response: '{"pinpoint":"AI text"}' }) } as unknown as Ai }, on, c.id);
+    expect(called).toBe(false);
+
+    const nb = await p('/api/notebook?season=2026-2027');
+    const entry = nb.body.days.flatMap((d: any) => d.robots.flatMap((r: any) => r.mechanisms.flatMap((x: any) => [...x.dev, ...x.build]))).find((e: any) => e.id === c.id);
+    expect(entry.party).toMatchObject({ checkedBy: 'Riley', steps: { pinpoint: 'Gap too narrow.' } });
+  });
+});
