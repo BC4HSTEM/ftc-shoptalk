@@ -2,7 +2,7 @@
  * Runs Whisper inside the phone's browser, off the main thread, so the screen stays responsive.
  * The model is downloaded once (then cached by the browser); audio never leaves the phone.
  */
-import { pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
+import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
 
 export type WorkerRequest = { type: 'transcribe'; id: string; model: string; samples: Float32Array };
 export type WorkerReply =
@@ -33,6 +33,20 @@ async function hasWebGpu(): Promise<boolean> {
  */
 const webkitOnly = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\/|Chromium|Edg\/|Android/.test(navigator.userAgent);
 let forceWasm = webkitOnly;
+
+/** The last web address that could not be fetched, so "Load failed" can say which site was unreachable. */
+let failedUrl = '';
+const realFetch = env.fetch;
+env.fetch = (input: string | URL, init?: unknown) =>
+  realFetch(input, init).catch((e: unknown) => {
+    failedUrl = String(input);
+    throw e;
+  });
+const failedSite = () => {
+  if (!failedUrl) return '';
+  const u = new URL(failedUrl, location.href);
+  return ` (could not reach ${u.host}${u.pathname.split('/').slice(-1)[0] ? `: ${u.pathname.split('/').pop()}` : ''})`;
+};
 
 /** The file being downloaded, so a failed download can say which one and how far it got. */
 const downloading = new Map<string, number>();
@@ -85,12 +99,13 @@ self.addEventListener('message', async (event: MessageEvent<WorkerRequest>) => {
     const out = await run(req.samples, { chunk_length_s: 30, stride_length_s: 5 });
     return (Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text).trim();
   };
-  const why = (e: unknown) => `${e instanceof Error ? e.message : String(e)}${where()}`;
+  const why = (e: unknown) => `${e instanceof Error ? e.message : String(e)}${where()}${failedSite()}`;
   try {
     post({ type: 'done', id: req.id, text: await attempt() });
   } catch (firstError) {
     const first = why(firstError);
     downloading.clear();
+    failedUrl = '';
     // One more try: on the GPU path it switches to the CPU build (phone GPUs can fail where it works); on the
     // CPU path it just retries, and files that finished downloading come from the browser cache this time.
     const wasGpu = !forceWasm;
