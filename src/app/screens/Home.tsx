@@ -26,6 +26,7 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/new')}>New entry</button>
         <button className="link" onClick={() => navigate('/measure')}>Measurements</button>
         <button className="link" onClick={() => navigate('/game')}>Game manual</button>
+        <button className="link" onClick={() => navigate('/game/reference')}>Quick reference</button>
         <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
       </nav>
