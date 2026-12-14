@@ -29,7 +29,7 @@ export function GameReference({ config }: { config: PublicConfig }) {
             official answer: each card links to its section.
           </p>
           <nav className="links">
-            <button className="link" onClick={() => navigate('/game/ask')}>Ask FIRST’s manual chatbot</button>
+            <button className="link" onClick={() => navigate('/game/ask?from=/game/reference')}>Ask FIRST’s manual chatbot</button>
             <a href={QA} target="_blank" rel="noreferrer">Official Q&amp;A</a>
           </nav>
           <p className="hint small">The chatbot is FIRST’s AI helper: good for finding the right rule, but its answers are not official rulings.</p>
