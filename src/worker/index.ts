@@ -165,7 +165,9 @@ async function sameToken(a: string, b: string) {
   return diff === 0 && a.length > 0;
 }
 
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles']);
+// /api/game is open: it only repeats the game publisher's public document versions, and the team's
+// email alert script (docs/game-watch-email.gs) reads it without a session.
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
   if (OPEN.has(c.req.path)) return next();

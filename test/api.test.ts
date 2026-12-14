@@ -330,5 +330,6 @@ describe('Game Watch', () => {
     expect(g.documents.find((d: { path: string }) => d.path === '/ftc/game/manual-11')).toMatchObject({ version: 'TU14', group: 'Manual Sections' });
     expect((await p('/api/game?since=2026-12-18T00:00:00.000Z')).body.changes).toHaveLength(0);
     expect((await p('/api/admin/game/check', { body: {} })).status).toBe(403);
+    expect((await phone()('/api/game')).status).toBe(200);
   });
 });
