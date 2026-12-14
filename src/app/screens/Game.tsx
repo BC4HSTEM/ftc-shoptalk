@@ -39,6 +39,10 @@ export function Game({ config, me }: { config: PublicConfig; me: Me }) {
       <button className="link" onClick={() => navigate('/')}>‹ Home</button>
       <p className="kicker">{config.team.name}</p>
       <h1>Game manual</h1>
+      <nav className="links">
+        <button className="link" onClick={() => navigate('/game/reference')}>Quick reference: scoring, start, sizes</button>
+        <a href="https://ftc-cmchatbot.firstinspires.org/" target="_blank" rel="noreferrer">Ask FIRST’s manual chatbot</a>
+      </nav>
       {error && <p className="error">{error}</p>}
       {!game && !error && <p>Loading…</p>}
       {game && (

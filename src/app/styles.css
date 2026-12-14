@@ -203,3 +203,14 @@ main.game { max-width: 760px; }
 .game-docs > summary::-webkit-details-marker { display: none; }
 .game-docs > summary::before { content: '▸'; color: #8a96ad; }
 .game-docs[open] > summary::before { content: '▾'; }
+.gameref-card { background: #16213a; border-radius: 12px; padding: 4px 14px 10px; margin: 10px 0; }
+.gameref-card summary { cursor: pointer; list-style: none; }
+.gameref-card summary h2 { display: inline; }
+.gameref-card ul { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; }
+.gameref-card li { line-height: 1.4; overflow-wrap: anywhere; }
+.gameref-card li.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; border-bottom: 1px solid #24304a; padding-bottom: 4px; }
+.gameref-card li.row b { color: #ffd23f; font-weight: 600; }
+.gameref-card.stale { border-left: 4px solid #f05bb5; }
+.gameref-stale { color: #f9a8d4; font-size: 0.9rem; }
+.gameref-src { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; margin: 0; }
+.gameref .hint.small { font-size: 0.85rem; }
