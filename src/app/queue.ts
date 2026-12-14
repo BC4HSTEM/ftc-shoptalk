@@ -28,6 +28,28 @@ export type QueuedCapture = {
 export const transcriptStateOf = (i: QueuedCapture): TranscriptState => i.transcriptState ?? (i.audio ? 'pending' : 'none');
 
 const store = createStore('shoptalk', 'captures');
+
+/**
+ * Recordings and photos are stored as plain bytes, not Blobs. Safari can lose a Blob kept in IndexedDB: reading
+ * it back fails with "NotFoundError: The object can not be found here". Bytes always read back.
+ */
+export type StoredBytes = { bytes: ArrayBuffer; type: string };
+type Stored = Omit<QueuedCapture, 'audio' | 'photos'> & { audio: StoredBytes | Blob | null; photos: (StoredBytes | Blob)[] };
+
+const isBlob = (v: unknown): v is Blob => typeof Blob !== 'undefined' && v instanceof Blob;
+export const toBytes = async (b: Blob): Promise<StoredBytes> => ({ bytes: await b.arrayBuffer(), type: b.type });
+/** Older entries may still hold Blobs; they are returned as they are. */
+export const fromBytes = (v: StoredBytes | Blob): Blob => (isBlob(v) ? v : new Blob([v.bytes], { type: v.type }));
+
+/** A Blob Safari already lost cannot be read: keep it as it is rather than fail the whole save. */
+export const toBytesOrKeep = (b: Blob): Promise<StoredBytes | Blob> => toBytes(b).catch(() => b);
+
+async function toStored(item: QueuedCapture): Promise<Stored> {
+  return { ...item, audio: item.audio && (await toBytesOrKeep(item.audio)), photos: await Promise.all(item.photos.map(toBytesOrKeep)) };
+}
+function fromStored(v: Stored): QueuedCapture {
+  return { ...v, audio: v.audio && fromBytes(v.audio), photos: v.photos.map(fromBytes) };
+}
 const listeners = new Set<() => void>();
 export const onQueueChange = (fn: () => void) => {
   listeners.add(fn);
@@ -40,7 +62,7 @@ const changed = () => listeners.forEach((fn) => fn());
 export async function enqueue(item: Omit<QueuedCapture, 'status' | 'photoStates'>) {
   await set(
     item.meta.id,
-    { ...item, status: 'queued', photoStates: item.photos.map(() => 'pending'), transcriptState: item.audio ? 'pending' : 'none' } satisfies QueuedCapture,
+    await toStored({ ...item, status: 'queued', photoStates: item.photos.map(() => 'pending'), transcriptState: item.audio ? 'pending' : 'none' }),
     store,
   );
   changed();
@@ -49,8 +71,8 @@ export async function enqueue(item: Omit<QueuedCapture, 'status' | 'photoStates'
 }
 
 export async function listQueue(): Promise<QueuedCapture[]> {
-  const all = await entries<string, QueuedCapture>(store);
-  return all.map(([, v]) => v).sort((a, b) => b.meta.capturedAt.localeCompare(a.meta.capturedAt));
+  const all = await entries<string, Stored>(store);
+  return all.map(([, v]) => fromStored(v)).sort((a, b) => b.meta.capturedAt.localeCompare(a.meta.capturedAt));
 }
 
 let flushing: Promise<void> | null = null;
@@ -171,11 +193,14 @@ export async function keepAudioOnly() {
 }
 
 async function save(item: QueuedCapture) {
-  await set(item.meta.id, item, store);
+  await set(item.meta.id, await toStored(item), store);
   changed();
 }
 
-export const getQueued = (id: string) => get<QueuedCapture>(id, store);
+export const getQueued = async (id: string) => {
+  const v = await get<Stored>(id, store);
+  return v && fromStored(v);
+};
 
 /** Retry when the connection comes back and whenever the app opens. */
 export function startAutoFlush() {
