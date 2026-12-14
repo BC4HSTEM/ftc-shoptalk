@@ -4,14 +4,18 @@ Each label opens ShopTalk with the robot (and optionally the subsystem) already 
 
 ## Print them
 1. Open **`https://<your-shoptalk-site>/admin/qr`** on a computer.
-2. Click **Print**. You get one label per robot ("Any subsystem") plus one per robot × subsystem from `shoptalk.config.json`.
-3. Print on plain paper (tape them on) or on label sheets, 3 per row.
+2. Pick what to print: **Everything**, **Shop stations only**, or one robot (handy when a new mechanism needs labels).
+3. Click **Print**. You get the shop stations, one label per robot ("Any subsystem") and one per robot × subsystem from `shoptalk.config.json`.
+4. Print on plain paper (tape them on) or on label sheets, 3 per row.
 
 ## Where to put them
 | Label | Put it on |
 |---|---|
 | *Robot*, Any subsystem | The robot cart or pit box |
 | *Robot*, Intake / Launcher / … | Near that mechanism, or on the bench where it's built |
+| ShopTalk, Start here | The shop door or the laptop cart |
+| Notebook, New entry | The table where the team writes up the notebook |
+| Game, Quick reference / Ask a rules question | The practice field wall |
 
 Tips:
 - Cover paper labels with clear packing tape. Shop hands are greasy.
