@@ -5,7 +5,6 @@ import { seasonIdForDate } from '../../shared/season';
 import { navigate } from '../router';
 
 const RESOURCES = 'https://ftc-resources.firstinspires.org';
-const CHATBOT = 'https://ftc-cmchatbot.firstinspires.org/';
 const QA = 'https://ftc.game/qa';
 
 /** Quick reference: the facts students look up most, each tied to the manual section it came from. */
@@ -30,7 +29,7 @@ export function GameReference({ config }: { config: PublicConfig }) {
             official answer: each card links to its section.
           </p>
           <nav className="links">
-            <a href={CHATBOT} target="_blank" rel="noreferrer">Ask FIRST’s manual chatbot</a>
+            <button className="link" onClick={() => navigate('/game/ask')}>Ask FIRST’s manual chatbot</button>
             <a href={QA} target="_blank" rel="noreferrer">Official Q&amp;A</a>
           </nav>
           <p className="hint small">The chatbot is FIRST’s AI helper: good for finding the right rule, but its answers are not official rulings.</p>
