@@ -3,6 +3,15 @@
  * The model is downloaded once (then cached by the browser); audio never leaves the phone.
  */
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
+import { MODEL_PROXY, proxiedUrl } from '../shared/modelproxy';
+
+// Every download goes through ShopTalk's own site (see shared/modelproxy.ts): no cross-site requests.
+env.remoteHost = `${self.location.origin}${MODEL_PROXY}hf/`;
+const wasm = env.backends.onnx.wasm as { wasmPaths?: string | { mjs?: string; wasm?: string } } | undefined;
+if (wasm && wasm.wasmPaths && typeof wasm.wasmPaths === 'object') {
+  const paths = wasm.wasmPaths;
+  wasm.wasmPaths = { mjs: paths.mjs && proxiedUrl(paths.mjs, self.location.origin), wasm: paths.wasm && proxiedUrl(paths.wasm, self.location.origin) };
+}
 
 export type WorkerRequest = { type: 'transcribe'; id: string; model: string; samples: Float32Array };
 export type WorkerReply =
