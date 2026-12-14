@@ -17,6 +17,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "hono": "^5.0.1",
     "idb-keyval": "^6.3.0",
     "qrcode": "^1.5.4",

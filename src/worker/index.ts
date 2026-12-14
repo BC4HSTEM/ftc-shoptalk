@@ -271,6 +271,7 @@ app.get('/api/config', (c) =>
     auth: config.plugins.auth.map((a) => a.type),
     joinCodeSet: Boolean(secret(c, joinCodePlugin?.codeSecret)),
     transcriber: config.plugins.transcriber.type,
+    speechModel: config.plugins.transcriber.type === 'browser-whisper' ? config.plugins.transcriber.model : null,
     photoStorage: Boolean(c.env.MEDIA),
   }),
 );
@@ -298,6 +299,23 @@ app.post('/api/captures', async (c) => {
     .run();
 
   return c.json({ ok: true, id: r.id, created: meta.changes > 0, sessionDate: r.session_date, photoStorage: Boolean(c.env.MEDIA) });
+});
+
+/**
+ * The words of a capture's voice note, transcribed on the phone (audio never leaves it).
+ * Sending again replaces the text, so a retry after a dropped connection is harmless.
+ */
+app.put('/api/captures/:id/transcript', async (c) => {
+  const body = await readJson(c);
+  const text = typeof body?.text === 'string' ? body.text.trim() : null;
+  if (text === null || text.length > 10_000) return fail(c, { status: 400, error: 'Send { "text": "..." } (at most 10,000 characters).' });
+  const { meta } = await c.env.DB.prepare(
+    `UPDATE captures SET transcript = ?, status = CASE WHEN status = 'received' THEN 'transcribed' ELSE status END WHERE id = ?`,
+  )
+    .bind(text, c.req.param('id'))
+    .run();
+  if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture. Send the capture first.' });
+  return c.json({ ok: true });
 });
 
 /** Upload photo n (0-based) of a capture. Needs the optional R2 binding MEDIA. */
@@ -540,7 +558,7 @@ app.get('/api/captures', async (c) => {
   if (!isSessionDate(date)) return c.json({ ok: false, error: 'date must be YYYY-MM-DD' }, 400);
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id AS robotId, subsystem_id AS subsystemId, step_id AS stepId, author, captured_at AS capturedAt,
-            note, has_audio AS hasAudio, photo_count AS photoCount, media, status
+            note, transcript, track, has_audio AS hasAudio, photo_count AS photoCount, media, status
        FROM captures WHERE session_date = ? ORDER BY captured_at DESC`,
   )
     .bind(date)

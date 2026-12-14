@@ -4,6 +4,8 @@ import type { Role, RosterPerson } from '../shared/roster';
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   photoStorage: boolean;
   joinCodeSet: boolean;
+  /** Whisper model for on-device transcription, or null when the team transcribes another way. */
+  speechModel: string | null;
 };
 
 const CONFIG_KEY = 'shoptalk.config';

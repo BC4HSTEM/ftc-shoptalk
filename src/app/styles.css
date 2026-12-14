@@ -110,6 +110,13 @@ textarea { margin-top: 12px; }
 .roster button.link { font-size: 0.85rem; padding: 4px 0; }
 .roster li { gap: 10px; }
 
+/* Voice-to-text (milestone 4) */
+.voice-banner { background: #1b2740; border: 1px solid #4cc9f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 6px; }
+.voice-banner p { margin: 0; color: #c9d3e6; font-size: 0.9rem; }
+.voice-banner progress { width: 100%; }
+.queue .said { display: block; color: #c9d3e6; font-style: italic; margin-top: 2px; }
+.today .said { font-style: italic; color: #e6ecf7; }
+
 /* Notebook (season → day → robot → mechanism, Dev and Build) */
 main.notebook { max-width: 980px; }
 .notebook-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }

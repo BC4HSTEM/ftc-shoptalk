@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchConfig, fetchMe, type Me, type PublicConfig } from './api';
-import { startAutoFlush } from './queue';
+import { setSpeechModel, startAutoFlush } from './queue';
 import { usePath } from './router';
 import { AdminQr } from './screens/AdminQr';
 import { AdminRoster } from './screens/AdminRoster';
@@ -24,9 +24,12 @@ export function App() {
   const refreshMe = useCallback(() => fetchMe().then(setMe), []);
 
   useEffect(() => {
-    fetchConfig().then(setConfig, (e: Error) => setError(e.message));
+    fetchConfig().then((c) => {
+      if (c.speechModel) setSpeechModel(c.speechModel);
+      setConfig(c);
+      startAutoFlush();
+    }, (e: Error) => setError(e.message));
     void refreshMe();
-    startAutoFlush();
   }, [refreshMe]);
 
   if (error) return <main className="center">Could not load team config: {error}</main>;
