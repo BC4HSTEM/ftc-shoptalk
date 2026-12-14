@@ -27,7 +27,19 @@ async function hasWebGpu(): Promise<boolean> {
   }
 }
 
-let forceWasm = false;
+/**
+ * iPhone (every browser there is Safari underneath): WebGPU is new and its model build is ~205 MB (full-precision
+ * encoder), which iOS often fails to download or hold. The CPU build is ~80 MB and proven, so iPhones use that.
+ */
+const webkitOnly = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\/|Chromium|Edg\/|Android/.test(navigator.userAgent);
+let forceWasm = webkitOnly;
+
+/** The file being downloaded, so a failed download can say which one and how far it got. */
+const downloading = new Map<string, number>();
+const where = () => {
+  const open = [...downloading].map(([f, pct]) => `${f.split('/').pop()} at ${pct}%`);
+  return open.length ? ` while downloading ${open.join(', ')}` : '';
+};
 
 function load(model: string) {
   if (asr && loadedModel === model) return asr;
@@ -42,7 +54,11 @@ function load(model: string) {
       device,
       dtype: dtype as never,
       progress_callback: (e: { status: string; file?: string; loaded?: number; total?: number }) => {
-        if (e.status !== 'progress' || !e.file) return;
+        if (!e.file) return;
+        if (e.status === 'initiate') downloading.set(e.file, 0);
+        if (e.status === 'done') downloading.delete(e.file);
+        if (e.status !== 'progress') return;
+        downloading.set(e.file, e.total ? Math.round((100 * (e.loaded ?? 0)) / e.total) : 0);
         files.set(e.file, { loaded: e.loaded ?? 0, total: e.total ?? 0 });
         let loaded = 0;
         let total = 0;
@@ -69,21 +85,21 @@ self.addEventListener('message', async (event: MessageEvent<WorkerRequest>) => {
     const out = await run(req.samples, { chunk_length_s: 30, stride_length_s: 5 });
     return (Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text).trim();
   };
+  const why = (e: unknown) => `${e instanceof Error ? e.message : String(e)}${where()}`;
   try {
     post({ type: 'done', id: req.id, text: await attempt() });
-  } catch (first) {
-    // Phone GPUs (WebGPU is new on iPhone) can fail where the plain CPU build works: try that once.
-    if (!forceWasm) {
-      forceWasm = true;
-      asr = null;
-      try {
-        post({ type: 'done', id: req.id, text: await attempt() });
-        return;
-      } catch (e) {
-        post({ type: 'error', id: req.id, message: `${e instanceof Error ? e.message : String(e)} (GPU try: ${first instanceof Error ? first.message : String(first)})` });
-        return;
-      }
+  } catch (firstError) {
+    const first = why(firstError);
+    downloading.clear();
+    // One more try: on the GPU path it switches to the CPU build (phone GPUs can fail where it works); on the
+    // CPU path it just retries, and files that finished downloading come from the browser cache this time.
+    const wasGpu = !forceWasm;
+    forceWasm = true;
+    asr = null;
+    try {
+      post({ type: 'done', id: req.id, text: await attempt() });
+    } catch (e) {
+      post({ type: 'error', id: req.id, message: `${why(e)} (${wasGpu ? 'GPU try' : 'first try'}: ${first})` });
     }
-    post({ type: 'error', id: req.id, message: first instanceof Error ? first.message : String(first) });
   }
 });
