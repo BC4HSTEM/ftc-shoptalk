@@ -6,7 +6,7 @@ import { giveModelConsent, hasModelConsent, MODEL_MB, modelState, onModelState, 
  * Voice-to-text status for voice notes waiting on this phone: ask once before the model download,
  * then show download progress or a retry button.
  */
-export function VoiceBanner({ waiting, failed, model }: { waiting: number; failed: number; model: string }) {
+export function VoiceBanner({ waiting, failed, error, model }: { waiting: number; failed: number; error?: string; model: string }) {
   const [state, setState] = useState<ModelState>(modelState);
   const [consent, setConsent] = useState(hasModelConsent);
   useEffect(() => onModelState(setState), []);
@@ -52,7 +52,7 @@ export function VoiceBanner({ waiting, failed, model }: { waiting: number; faile
         <strong>
           {failed} voice note{failed === 1 ? '' : 's'} could not be transcribed
         </strong>
-        {state.phase === 'error' && <p className="error">{state.message}</p>}
+        {(error || state.phase === 'error') && <p className="error">{error || (state.phase === 'error' && state.message)}</p>}
         <button onClick={() => void retryTranscripts()}>Try again</button>
       </div>
     );

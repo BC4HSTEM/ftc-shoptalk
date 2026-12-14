@@ -27,12 +27,14 @@ async function hasWebGpu(): Promise<boolean> {
   }
 }
 
+let forceWasm = false;
+
 function load(model: string) {
   if (asr && loadedModel === model) return asr;
   loadedModel = model;
   const files = new Map<string, { loaded: number; total: number }>();
   asr = (async () => {
-    const webgpu = await hasWebGpu();
+    const webgpu = !forceWasm && (await hasWebGpu());
     const device = webgpu ? 'webgpu' : 'wasm';
     // Small quantized decoder; the encoder stays full precision on the GPU for accuracy.
     const dtype = webgpu ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8';
@@ -61,13 +63,27 @@ function load(model: string) {
 self.addEventListener('message', async (event: MessageEvent<WorkerRequest>) => {
   const req = event.data;
   if (req.type !== 'transcribe') return;
-  try {
+  // Long notes are cut into 30-second windows that overlap, then joined.
+  const attempt = async () => {
     const run = await load(req.model);
-    // Long notes are cut into 30-second windows that overlap, then joined.
     const out = await run(req.samples, { chunk_length_s: 30, stride_length_s: 5 });
-    const text = (Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text).trim();
-    post({ type: 'done', id: req.id, text });
-  } catch (e) {
-    post({ type: 'error', id: req.id, message: e instanceof Error ? e.message : String(e) });
+    return (Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text).trim();
+  };
+  try {
+    post({ type: 'done', id: req.id, text: await attempt() });
+  } catch (first) {
+    // Phone GPUs (WebGPU is new on iPhone) can fail where the plain CPU build works: try that once.
+    if (!forceWasm) {
+      forceWasm = true;
+      asr = null;
+      try {
+        post({ type: 'done', id: req.id, text: await attempt() });
+        return;
+      } catch (e) {
+        post({ type: 'error', id: req.id, message: `${e instanceof Error ? e.message : String(e)} (GPU try: ${first instanceof Error ? first.message : String(first)})` });
+        return;
+      }
+    }
+    post({ type: 'error', id: req.id, message: first instanceof Error ? first.message : String(first) });
   }
 });
