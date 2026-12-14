@@ -2,23 +2,19 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { PublicConfig } from '../api';
 import { navigate } from '../router';
+import { qrLabels, type QrLabel } from '../qrlabels';
 
-type Label = { url: string; title: string; subtitle: string; color: string; svg?: string };
+type Label = QrLabel & { svg?: string };
 
-/** Printable QR labels: one per robot, plus one per robot × subsystem. Tape them to carts and mechanisms. */
+/** Printable QR labels: shop stations, one per robot, plus one per robot × subsystem. Tape them to carts and mechanisms. */
 export function AdminQr({ config }: { config: PublicConfig }) {
   const [labels, setLabels] = useState<Label[]>([]);
+  const [pick, setPick] = useState('all');
 
   useEffect(() => {
-    const origin = location.origin;
-    const list: Label[] = config.robots.flatMap((r) => [
-      { url: `${origin}/capture/${r.id}`, title: r.name, subtitle: 'Any subsystem', color: r.color },
-      ...config.subsystems
-        .filter((s) => !s.robots || s.robots.includes(r.id))
-        .map((s) => ({ url: `${origin}/capture/${r.id}/${s.id}`, title: r.name, subtitle: s.name, color: r.color })),
-    ]);
+    const list = qrLabels(config.robots, config.subsystems, location.origin, pick);
     void Promise.all(list.map(async (l) => ({ ...l, svg: await QRCode.toString(l.url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) }))).then(setLabels);
-  }, [config]);
+  }, [config, pick]);
 
   return (
     <main className="qr-page">
@@ -26,7 +22,15 @@ export function AdminQr({ config }: { config: PublicConfig }) {
         <button className="link" onClick={() => navigate('/')}>‹ Home</button>
         <h1>QR labels</h1>
         <p className="note">Print on plain paper or label sheets. Scanning opens ShopTalk on that robot and subsystem.</p>
-        <button onClick={() => print()}>Print</button>
+        <label>
+          Print{' '}
+          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="all">Everything</option>
+            <option value="stations">Shop stations only</option>
+            {config.robots.map((r) => <option key={r.id} value={r.id}>{r.name} only</option>)}
+          </select>
+        </label>{' '}
+        <button onClick={() => print()}>Print {labels.length} labels</button>
       </div>
       <div className="qr-grid">
         {labels.map((l) => (
