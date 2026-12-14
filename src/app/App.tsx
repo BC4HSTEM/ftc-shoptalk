@@ -7,8 +7,13 @@ import { AdminRoster } from './screens/AdminRoster';
 import { Capture } from './screens/Capture';
 import { Home } from './screens/Home';
 import { Join } from './screens/Join';
+import { MechanismDetails } from './screens/MechanismDetails';
 import { MentorUnlock } from './screens/MentorUnlock';
+import { Measure } from './screens/Measure';
+import { NewEntry } from './screens/NewEntry';
+import { Notebook } from './screens/Notebook';
 import { Today } from './screens/Today';
+import { Game } from './screens/Game';
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -34,6 +39,10 @@ export function App() {
   const [first, second, third] = path;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
   if (first === 'today') return <Today config={config} />;
+  if (first === 'game') return <Game config={config} me={me} />;
+  if (first === 'new') return <NewEntry config={config} />;
+  if (first === 'measure') return <Measure config={config} robotId={second} subsystemId={third} />;
+  if (first === 'notebook') return second ? <MechanismDetails config={config} robotId={second} /> : <Notebook config={config} />;
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;

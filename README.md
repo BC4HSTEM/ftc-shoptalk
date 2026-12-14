@@ -6,6 +6,7 @@ Built by **BC4HSTEM Partytime ^s (FTC #14169)** for our own team, and made so **
 
 > 🚧 **v1 in progress.**
 > - Done: milestone 1 (config, presets, deploy), milestone 2 (capture app: QR deep links, hold-to-talk, photos, offline queue, installable) and milestone 3 (join code, roster, mentor PIN).
+> - Also done: PARTY commits from GitHub, robot profiles and the notebook view.
 > - Next: on-device transcription.
 
 ## Why
@@ -67,6 +68,15 @@ Commits written in your process format (e.g. `R(intake): widen roller gap`) beco
 
 Merges, reverts and commits that don't follow the format are skipped.
 
+The same workflow sends `robot-profiles/<robot>.json` (from the Robot Workbench), which fills each robot's **Mechanism details** page. A robot's own `bots/<robot>/main` copy wins over copies on other branches.
+
+### The notebook
+**Home → Notebook** shows a season's entries by practice day, then robot, then mechanism, each split into **Dev (code)** and **Build (hardware)**, with an overview of what the day accomplished. Each robot's **details** link shows its mechanisms from its robot profile.
+
+- **Measurements** (Home → Measurements, or 📏 on the capture screen): numbers for a robot mechanism or the **field build** (game elements checked against the manual). Add a target and tolerance and each one shows pass or fail.
+- **New entry** (Home → New entry): type a notebook entry with any date, robot, mechanism, Dev or Build and PARTY step, for work done away from a QR label.
+- The capture screen has a **Build / Dev** switch, so code notes land on the dev side.
+
 ### QR labels
 Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
 
@@ -90,6 +100,17 @@ If someone pastes a real URL or key into the config, the check refuses it.
 4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
+## Game Watch
+Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's documents are listed with versions. For FTC, that's `https://ftc-resources.firstinspires.org/ftc/game`. Every hour the Worker reads the page, which is about 16 KB.
+- **First check.** It saves the manual, each section and each team update as the starting point. Nothing counts as new yet.
+- **Later checks.** A new team update, or a section whose version or date changed, does three things:
+  - shows a yellow banner on every phone until someone opens **Game manual**;
+  - is listed on that screen with a link to the official document;
+  - is posted to any Discord or Slack delivery whose webhook secret is set (`npx wrangler secret put DISCORD_WEBHOOK_URL`).
+  - is emailed from the team's Gmail account by a free Google Apps Script. No domain is needed; see the setup steps at the top of [docs/game-watch-email.gs](docs/game-watch-email.gs).
+- **If the page changes shape.** If fewer than 5 documents can be read, the check is saved as failed and nothing is marked as changed.
+- **Check now.** Mentors can run a check from the Game manual screen.
+
 ## Plug-ins
 | Kind | Built in (✅ ready · 🚧 planned) |
 |---|---|
@@ -109,7 +130,9 @@ If someone pastes a real URL or key into the config, the check refuses it.
 | 4 | On-device Whisper, plus your-own-key fallback | 🚧 |
 | 5 | Claude summarizer → step prompts | 🚧 |
 | 6 | Nightly digest → Google Docs, Discord | 🚧 |
-| 7 | GitHub commits as a source | 🚧 |
+| 7 | GitHub commits as a source | ✅ |
+| 7a | Notebook by season, day, robot and mechanism, with a calendar, measurements and Markdown/CSV export | ✅ |
+| 7b | Game Watch: manual and team-update changes | ✅ |
 | 8 | Checkpoint timers | 🚧 |
 | 9 | BAND sign-in and posting (spike) | 🚧 |
 | 10 | **Station mode** | 🚧 planned |

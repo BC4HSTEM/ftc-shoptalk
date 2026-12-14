@@ -7,6 +7,12 @@ import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '.
 import { join, lockMentor, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
 import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, type CommitRow } from '../shared/commits';
+import { parseMeasurement } from '../shared/measurements';
+import { buildNotebook, type NotebookEntry } from '../shared/notebook';
+import { notebookCsv, notebookMarkdown } from '../shared/exports';
+import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
+import { seasonFor } from '../shared/season';
+import { checkGame } from './gamewatch';
 
 export interface Env {
   DB: D1Database;
@@ -75,11 +81,18 @@ app.post('/api/join', async (c) => {
 const githubSource = config.plugins.sources.find((s) => s.type === 'github');
 
 /** PARTY commits pushed by the season repo's GitHub Action. Re-sending the same commit is a no-op. */
-app.post('/api/ingest/commits', async (c) => {
+/** The GitHub Action's bearer token, or a reply explaining why not. */
+async function checkIngest(c: C): Promise<Response | null> {
   const expected = secret(c, githubSource?.ingestTokenSecret);
-  if (!expected) return fail(c, { status: 503, error: 'Commit ingest is not set up (no github source or ingest token).' });
+  if (!expected) return fail(c, { status: 503, error: 'Ingest is not set up (no github source or ingest token).' });
   const auth = c.req.header('authorization') ?? '';
   if (!(await sameToken(auth.replace(/^Bearer\s+/i, ''), expected))) return fail(c, { status: 401, error: 'Bad ingest token' });
+  return null;
+}
+
+app.post('/api/ingest/commits', async (c) => {
+  const denied = await checkIngest(c);
+  if (denied) return denied;
 
   const parsed = IngestSchema.safeParse(await readJson(c));
   if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
@@ -110,6 +123,40 @@ app.post('/api/ingest/commits', async (c) => {
   return c.json({ ok: true, received: commits.length, stored, alreadyHad: rows.length - stored, skipped });
 });
 
+/**
+ * Robot profiles from robot-profiles/<robot>.json. A robot's own main branch is trusted over copies of its
+ * profile on other branches, so a stale copy on main never overwrites the robot team's version.
+ */
+app.post('/api/ingest/profiles', async (c) => {
+  const denied = await checkIngest(c);
+  if (denied) return denied;
+  const parsed = ProfileIngestSchema.safeParse(await readJson(c));
+  if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
+  const { branch, sha, profiles } = parsed.data;
+  const today = sessionDate(new Date().toISOString(), config.team.timezone);
+  const result: { robotId: string; saved: boolean; reason?: string }[] = [];
+  for (const { robotId, profile } of profiles) {
+    if (!config.robots.some((r) => r.id === robotId)) {
+      result.push({ robotId, saved: false, reason: 'not a robot in shoptalk.config.json' });
+      continue;
+    }
+    const have = await c.env.DB.prepare('SELECT branch FROM robot_profiles WHERE robot_id = ?').bind(robotId).first<{ branch: string }>();
+    if (have && profileTrust(have.branch, robotId) > profileTrust(branch, robotId)) {
+      result.push({ robotId, saved: false, reason: `keeping the copy from ${have.branch}` });
+      continue;
+    }
+    await c.env.DB.prepare(
+      `INSERT INTO robot_profiles (robot_id, season, branch, sha, profile) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (robot_id) DO UPDATE SET season = excluded.season, branch = excluded.branch, sha = excluded.sha,
+         profile = excluded.profile, updated_at = datetime('now')`,
+    )
+      .bind(robotId, seasonFor(config, today).id, branch, sha ?? null, JSON.stringify(profile))
+      .run();
+    result.push({ robotId, saved: true });
+  }
+  return c.json({ ok: true, profiles: result });
+});
+
 /** Constant-time comparison for machine tokens (no case folding, unlike join codes). */
 async function sameToken(a: string, b: string) {
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
@@ -118,7 +165,9 @@ async function sameToken(a: string, b: string) {
   return diff === 0 && a.length > 0;
 }
 
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits']);
+// /api/game is open: it only repeats the game publisher's public document versions, and the team's
+// email alert script (docs/game-watch-email.gs) reads it without a session.
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
   if (OPEN.has(c.req.path)) return next();
@@ -311,6 +360,198 @@ app.get('/api/commits', async (c) => {
   return c.json({ ok: true, date, commits: results.map((r) => ({ ...r, sections: JSON.parse(r.sections) })) });
 });
 
+// ---------------------------------------------------------------- the documentation notebook
+
+/** Seasons that have entries, newest first, with the configured season always listed. */
+app.get('/api/seasons', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT season FROM captures WHERE season IS NOT NULL UNION SELECT season FROM commits ORDER BY season DESC`,
+  ).all<{ season: string }>();
+  const ids = new Set(results.map((r) => r.season));
+  const current = seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone));
+  ids.add(current.id);
+  const seasons = [...ids].sort().reverse().map((id) => (config.season?.id === id ? config.season : { id, name: id }));
+  return c.json({ ok: true, current: current.id, seasons });
+});
+
+/**
+ * Notebook days for a season (or a date range inside it): day → robot → mechanism → dev and build entries,
+ * with an overview of each day. Newest day first.
+ */
+app.get('/api/notebook', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  return c.json({ ok: true, season: q.season, days: await loadNotebook(c, q) });
+});
+
+/** The notebook as Markdown (portfolio, Google Docs, Canva) or CSV (Google Sheets), as a download. */
+app.get('/api/export/:file{notebook\\.(md|csv)}', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  const days = await loadNotebook(c, q);
+  const format = c.req.param('file').endsWith('.md') ? 'md' : 'csv';
+  const season = config.season?.id === q.season ? config.season : { id: q.season, name: q.season };
+  const body = format === 'md' ? notebookMarkdown(days, season, config) : notebookCsv(days, config);
+  const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
+  return c.body(body, 200, {
+    'content-type': format === 'md' ? 'text/markdown; charset=utf-8' : 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="notebook-${q.season}${range}.${format}"`,
+    'cache-control': 'no-store',
+  });
+});
+
+const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-DD';
+type NotebookQuery = { season: string; from: string; to: string };
+
+function notebookQuery(c: C): NotebookQuery | null {
+  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const from = c.req.query('from') || '0000-00-00';
+  const to = c.req.query('to') || '9999-99-99';
+  if (!/^\d{4}-\d{4}$/.test(season) || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return null;
+  return { season, from, to };
+}
+
+async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
+  const [caps, comms, meas] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count
+         FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
+    )
+      .bind(season, from, to)
+      .all<Record<string, string | number | null>>(),
+    c.env.DB.prepare(
+      `SELECT sha, robot_id, subsystem_id, area, step_id, summary, sections, author, committed_at, url
+         FROM commits WHERE season = ? AND session_date BETWEEN ? AND ?`,
+    )
+      .bind(season, from, to)
+      .all<Record<string, string | null>>(),
+    c.env.DB.prepare(
+      `SELECT id, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note, author, measured_at
+         FROM measurements WHERE season = ? AND session_date BETWEEN ? AND ?`,
+    )
+      .bind(season, from, to)
+      .all<Record<string, string | number | null>>(),
+  ]);
+  const entries: NotebookEntry[] = [
+    ...caps.results.map((r) => ({
+      kind: 'capture' as const,
+      id: String(r.id),
+      robotId: String(r.robot_id),
+      subsystemId: (r.subsystem_id as string) ?? null,
+      stepId: String(r.step_id),
+      author: String(r.author),
+      at: String(r.captured_at),
+      track: r.track === 'dev' ? ('dev' as const) : ('build' as const),
+      note: (r.note as string) ?? null,
+      transcript: (r.transcript as string) ?? null,
+      hasAudio: Boolean(r.has_audio),
+      photoCount: Number(r.photo_count ?? 0),
+    })),
+    ...comms.results.map((r) => ({
+      kind: 'commit' as const,
+      sha: String(r.sha),
+      robotId: r.robot_id ?? null,
+      subsystemId: r.subsystem_id ?? null,
+      area: String(r.area),
+      stepId: String(r.step_id),
+      summary: String(r.summary),
+      sections: JSON.parse(r.sections ?? '{}') as Record<string, string>,
+      author: String(r.author),
+      at: String(r.committed_at),
+      url: r.url ?? null,
+    })),
+    ...meas.results.map((r) => ({
+      kind: 'measurement' as const,
+      id: String(r.id),
+      measureKind: r.kind === 'field' ? ('field' as const) : ('mechanism' as const),
+      robotId: (r.robot_id as string) ?? null,
+      subsystemId: (r.subsystem_id as string) ?? null,
+      element: (r.element as string) ?? null,
+      what: String(r.what),
+      value: Number(r.value),
+      unit: String(r.unit),
+      target: r.target === null ? null : Number(r.target),
+      tolerance: r.tolerance === null ? null : Number(r.tolerance),
+      method: (r.method as string) ?? null,
+      source: (r.source as string) ?? null,
+      stepId: (r.step_id as string) ?? null,
+      note: (r.note as string) ?? null,
+      author: String(r.author),
+      at: String(r.measured_at),
+    })),
+  ];
+  return buildNotebook(entries, config);
+}
+
+// ---------------------------------------------------------------- measurements
+
+/** Save a measurement. Idempotent like captures: the phone makes the id. */
+app.post('/api/measurements', async (c) => {
+  const result = parseMeasurement(await readJson(c), config);
+  if (!result.ok) return c.json({ ok: false, errors: result.errors }, 400);
+  const m = result.row;
+  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(m.author_id).first<{ name: string }>();
+  if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster'] }, 400);
+  const { meta } = await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO measurements
+       (id, season, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note,
+        author, author_id, measured_at, session_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(m.id, m.season, m.kind, m.robot_id, m.subsystem_id, m.element, m.what, m.value, m.unit, m.target, m.tolerance, m.method, m.source,
+      m.step_id, m.note, person.name, m.author_id, m.measured_at, m.session_date)
+    .run();
+  return c.json({ ok: true, id: m.id, created: meta.changes > 0 }, meta.changes > 0 ? 201 : 200);
+});
+
+/** A season's measurements, newest first, filtered by kind, robot or subsystem; plus field elements used so far. */
+app.get('/api/measurements', async (c) => {
+  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const kind = c.req.query('kind');
+  const robot = c.req.query('robot');
+  const sub = c.req.query('subsystem');
+  const where = ['season = ?'];
+  const args: string[] = [season];
+  if (kind) (where.push('kind = ?'), args.push(kind));
+  if (robot) (where.push('robot_id = ?'), args.push(robot));
+  if (sub) (where.push('subsystem_id = ?'), args.push(sub));
+  const [list, elements] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, kind, robot_id AS robotId, subsystem_id AS subsystemId, element, what, value, unit, target, tolerance, method, source,
+              step_id AS stepId, note, author, measured_at AS measuredAt
+         FROM measurements WHERE ${where.join(' AND ')} ORDER BY measured_at DESC LIMIT 500`,
+    )
+      .bind(...args)
+      .all(),
+    c.env.DB.prepare(`SELECT DISTINCT element FROM measurements WHERE season = ? AND element IS NOT NULL ORDER BY element`).bind(season).all<{ element: string }>(),
+  ]);
+  return c.json({ ok: true, season, measurements: list.results, elements: elements.results.map((e) => e.element) });
+});
+
+/** Mentors can remove a wrong measurement. */
+app.delete('/api/admin/measurements/:id', async (c) => {
+  const { meta } = await c.env.DB.prepare('DELETE FROM measurements WHERE id = ?').bind(c.req.param('id')).run();
+  return meta.changes ? c.json({ ok: true }) : fail(c, { status: 404, error: 'No such measurement' });
+});
+
+/** A robot's mechanisms and their details, from its Workbench profile. */
+app.get('/api/robots/:id/mechanisms', async (c) => {
+  const id = c.req.param('id');
+  if (!config.robots.some((r) => r.id === id)) return fail(c, { status: 404, error: 'Unknown robot' });
+  const row = await c.env.DB.prepare('SELECT profile, branch, sha, updated_at AS updatedAt FROM robot_profiles WHERE robot_id = ?')
+    .bind(id)
+    .first<{ profile: string; branch: string; sha: string | null; updatedAt: string }>();
+  if (!row) return c.json({ ok: true, robotId: id, source: null, mechanisms: [] });
+  const profile = JSON.parse(row.profile) as Record<string, unknown>;
+  return c.json({
+    ok: true,
+    robotId: id,
+    source: { branch: row.branch, sha: row.sha, updatedAt: row.updatedAt },
+    notes: typeof profile.notes === 'string' ? profile.notes : null,
+    mechanisms: mechanismsFromProfile(profile, config),
+  });
+});
+
 /** Captures for one practice day (defaults to today in the team time zone). */
 app.get('/api/captures', async (c) => {
   const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), config.team.timezone);
@@ -325,8 +566,40 @@ app.get('/api/captures', async (c) => {
   return c.json({ ok: true, date, captures: results });
 });
 
+// ---------------------------------------------------------------- Game Watch
+
+/**
+ * What changed in the game manual and team updates (newest first), the documents being watched, and the
+ * last check. `since` (an ISO time) limits changes to ones found after it, for the app's banner.
+ */
+app.get('/api/game', async (c) => {
+  const since = c.req.query('since') ?? '';
+  const [changes, docs, state] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, path, url, title, grp AS "group", kind, old_version AS oldVersion, new_version AS newVersion, updated, found_at AS foundAt
+         FROM game_changes WHERE found_at > ? ORDER BY found_at DESC, id DESC LIMIT 50`,
+    )
+      .bind(since)
+      .all(),
+    c.env.DB.prepare(`SELECT path, url, title, grp AS "group", version, updated FROM game_items ORDER BY grp, path`).all(),
+    c.env.DB.prepare(`SELECT checked_at AS checkedAt, ok, error, item_count AS itemCount FROM game_watch_state WHERE id = 1`).first(),
+  ]);
+  return c.json({
+    ok: true,
+    watching: config.gameWatch?.url ?? null,
+    state: state ? { ...state, ok: Boolean(state.ok) } : null,
+    changes: changes.results,
+    documents: docs.results,
+  });
+});
+
+/** Check the game page now instead of waiting for the hourly check. */
+app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, config)));
+
 export default {
   fetch: app.fetch,
-  // Nightly session digest (milestone 6).
-  async scheduled(_event: ScheduledController, _env: Env, _ctx: ExecutionContext) {},
+  // Hourly: Game Watch. (The nightly session digest joins it in milestone 6.)
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(checkGame(env, config).then(() => undefined));
+  },
 } satisfies ExportedHandler<Env>;

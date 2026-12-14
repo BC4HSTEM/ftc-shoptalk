@@ -5,6 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
+import { checkGame } from '../src/worker/gamewatch';
+import { loadConfig } from '../src/shared/config/load';
+import teamConfig from '../shoptalk.config.json';
 
 const JOIN = 'Carrot-Hive-42';
 const PIN = '7319';
@@ -38,7 +41,8 @@ function phone(ip = '10.0.0.1') {
     );
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
-    return { status: res.status, body: (await res.json()) as Record<string, any>, setCookie: set };
+    const json = (res.headers.get('content-type') ?? '').includes('json');
+    return { status: res.status, body: (json ? await res.json() : await res.text()) as Record<string, any>, setCookie: set, headers: res.headers };
   };
 }
 
@@ -220,5 +224,119 @@ describe('commit ingest (GitHub Action)', () => {
   });
   it('commits are not readable without joining', async () => {
     expect((await phone()('/api/commits')).status).toBe(401);
+  });
+});
+
+describe('robot profiles and the notebook', () => {
+  const post = (path: string, body: unknown) =>
+    app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${INGEST}` }, body: JSON.stringify(body) }, env);
+  const repo = 'BC4HSTEM/bc4hstem-2026-2027-biobuzz';
+  const mentors = (motorType: string) => ({ id: 'mentors', mechanisms: [{ type: 'motor', name: 'intake', motorType }] });
+
+  it("keeps the robot's own main-branch profile over a copy from main", async () => {
+    const send = async (branch: string, motor: string) =>
+      ((await (await post('/api/ingest/profiles', { repo, branch, profiles: [{ robotId: 'mentors', profile: mentors(motor) }, { robotId: 'nobot', profile: {} }] })).json()) as Record<string, any>).profiles;
+    expect((await send('main', 'A'))[0]).toMatchObject({ saved: true });
+    expect((await send('bots/mentors/main', 'B'))[0]).toMatchObject({ saved: true });
+    expect((await send('main', 'C'))[0]).toMatchObject({ saved: false, reason: 'keeping the copy from bots/mentors/main' });
+    expect((await send('main', 'C'))[1]).toMatchObject({ saved: false, reason: 'not a robot in shoptalk.config.json' });
+
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const r = (await p('/api/robots/mentors/mechanisms')).body;
+    expect(r.source.branch).toBe('bots/mentors/main');
+    expect(r.mechanisms[0]).toMatchObject({ name: 'intake', subsystemId: 'intake', facts: [['Motor type', 'B']] });
+    expect((await p('/api/robots/green/mechanisms')).body).toMatchObject({ source: null, mechanisms: [] });
+  });
+
+  it('serves notebook days for a season, and lists seasons', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const nb = (await p('/api/notebook?season=2026-2027')).body;
+    expect(nb.season).toBe('2026-2027');
+    const day = nb.days.find((d: { date: string }) => d.date === '2026-12-13');
+    expect(day.counts.commits).toBeGreaterThan(0);
+    expect(day.overview).toMatch(/logged/);
+    expect((await p('/api/notebook?season=2026')).status).toBe(400);
+    expect((await p('/api/seasons')).body.seasons[0]).toMatchObject({ id: expect.stringMatching(/^\d{4}-\d{4}$/) });
+    expect((await phone()('/api/notebook')).status).toBe(401);
+  });
+
+  it('exports the notebook as Markdown and CSV downloads, signed-in only', async () => {
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const md = await p('/api/export/notebook.md?season=2026-2027');
+    expect(md.status).toBe(200);
+    expect(md.headers.get('content-type')).toMatch(/^text\/markdown/);
+    expect(md.headers.get('content-disposition')).toBe('attachment; filename="notebook-2026-2027.md"');
+    expect(String(md.body)).toMatch(/^# BC4HSTEM Partytime \^s · Engineering notebook/);
+    const csv = await p('/api/export/notebook.csv?season=2026-2027&from=2026-12-01&to=2026-12-31');
+    expect(csv.headers.get('content-disposition')).toContain('notebook-2026-2027-2026-12-01-to-2026-12-31.csv');
+    expect(String(csv.body).split('\r\n')[0]).toMatch(/^date,time,robot,mechanism,side,kind/);
+    expect((await p('/api/export/notebook.pdf')).status).toBe(404);
+    expect((await p('/api/export/notebook.csv?from=12-01')).status).toBe(400);
+    expect((await phone()('/api/export/notebook.md')).status).toBe(401);
+  });
+});
+
+describe('measurement routes', () => {
+  it('saves once, lists with filters and elements, and lets mentors delete', async () => {
+    const m = await mentorPhone();
+    const kim = (await m('/api/admin/roster', { body: { name: 'Kim' } })).body.person;
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const body = { id: crypto.randomUUID(), kind: 'field', element: 'Hive', what: 'height', value: 30, unit: 'in', target: 30, tolerance: 0.25, authorId: kim.id, measuredAt: '2026-12-13T20:00:00Z' };
+    expect((await p('/api/measurements', { body })).status).toBe(201);
+    expect((await p('/api/measurements', { body })).body).toMatchObject({ created: false });
+    expect((await p('/api/measurements', { body: { ...body, id: crypto.randomUUID(), authorId: 99999 } })).status).toBe(400);
+    const list = (await p('/api/measurements?kind=field&season=2026-2027')).body;
+    expect(list.measurements[0]).toMatchObject({ element: 'hive', author: 'Kim', value: 30 });
+    expect(list.elements).toContain('hive');
+    const nb = (await p('/api/notebook?season=2026-2027')).body;
+    expect(nb.days.find((d: { date: string }) => d.date === '2026-12-13').field[0].element).toBe('hive');
+    expect((await p(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(403);
+    expect((await m(`/api/admin/measurements/${body.id}`, { method: 'DELETE' })).status).toBe(200);
+  });
+});
+
+describe('Game Watch', () => {
+  const page = readFileSync('test/fixtures/ftc-game-page.html', 'utf8');
+  const later = page
+    .replace('<a href="/ftc/game/manual-11">Section 11: Game Rules (G)</a>\n- Version TU13 (updated Dec 11, 2026)', '<a href="/ftc/game/manual-11">Section 11: Game Rules (G)</a>\n- Version TU14 (updated Dec 17, 2026)')
+    .replace('<a href="/ftc/game/tu-13">', '<a href="/ftc/game/tu-14">Team Update 14</a>\n- Version TU14 (updated Dec 17, 2026)\n</li><li><a href="/ftc/game/tu-13">');
+  const config = loadConfig({ ...teamConfig, plugins: { ...teamConfig.plugins, deliveries: [{ type: 'discord' }] } });
+  const posted: string[] = [];
+  const fakeWeb = (html: string, status = 200) =>
+    (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).startsWith('https://discord.test/')) {
+        posted.push(JSON.parse(String(init?.body)).content);
+        return new Response(null, { status: 204 });
+      }
+      return new Response(html, { status });
+    }) as typeof fetch;
+
+  it('saves a starting point first, then finds what changed, alerts, and serves it', async () => {
+    const e = { ...env, DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
+    expect(later).not.toBe(page);
+    const first = await checkGame(e, config, fakeWeb(page), new Date('2026-12-13T23:00:00Z'));
+    expect(first).toMatchObject({ ok: true, baseline: true, changes: [] });
+    expect(await checkGame(e, config, fakeWeb('<p>down for maintenance</p>'))).toMatchObject({ ok: false, error: expect.stringMatching(/layout may have changed/) });
+    expect(await checkGame(e, config, fakeWeb('', 503))).toMatchObject({ ok: false, error: expect.stringMatching(/answered 503/) });
+
+    const second = await checkGame(e, config, fakeWeb(later), new Date('2026-12-18T00:00:00Z'));
+    expect(second.changes.map((c) => c.path).sort()).toEqual(['/ftc/game/manual-11', '/ftc/game/tu-14']);
+    expect(second.alerted).toEqual(['discord']);
+    expect(posted[0]).toContain('Changed: Section 11: Game Rules (G), TU13 → TU14 (Dec 17, 2026)');
+    expect(posted[0]).toContain('New: Team Update 14 (Dec 17, 2026)');
+
+    const p = phone();
+    await p('/api/join', { body: { code: JOIN } });
+    const g = (await p('/api/game')).body;
+    expect(g.state).toMatchObject({ ok: true, itemCount: 32 });
+    expect(g.changes).toHaveLength(2);
+    expect(g.documents.find((d: { path: string }) => d.path === '/ftc/game/manual-11')).toMatchObject({ version: 'TU14', group: 'Manual Sections' });
+    expect((await p('/api/game?since=2026-12-18T00:00:00.000Z')).body.changes).toHaveLength(0);
+    expect((await p('/api/admin/game/check', { body: {} })).status).toBe(403);
+    expect((await phone()('/api/game')).status).toBe(200);
   });
 });

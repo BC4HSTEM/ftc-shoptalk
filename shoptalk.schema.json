@@ -333,6 +333,18 @@
         }
       }
     },
+    "gameWatch": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
     "digest": {
       "default": {
         "time": "21:00"
