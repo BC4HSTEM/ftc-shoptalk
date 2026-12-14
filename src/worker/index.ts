@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { MODEL_PROXY, upstreamFor } from '../shared/modelproxy';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
@@ -572,6 +573,26 @@ app.get('/api/captures', async (c) => {
  * What changed in the game manual and team updates (newest first), the documents being watched, and the
  * last check. `since` (an ISO time) limits changes to ones found after it, for the app's banner.
  */
+/**
+ * Speech-model files, passed through from Hugging Face and jsDelivr (allow-list in shared/modelproxy.ts), so
+ * phones only talk to ShopTalk. Joined phones only. Cloudflare's cache keeps a copy near the team.
+ */
+app.on(['GET', 'HEAD'], `${MODEL_PROXY}*`, async (c) => {
+  const upstream = upstreamFor(c.req.path.slice(MODEL_PROXY.length));
+  if (!upstream) return fail(c, { status: 404, error: 'Not a speech-model file.' });
+  const headers = new Headers();
+  const range = c.req.header('range');
+  if (range) headers.set('range', range);
+  const r = await fetch(upstream, { method: c.req.method, headers, redirect: 'follow', cf: { cacheEverything: true, cacheTtl: 7 * 86400 } });
+  const out = new Headers();
+  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+    const v = r.headers.get(h);
+    if (v) out.set(h, v);
+  }
+  out.set('cache-control', 'private, max-age=604800');
+  return new Response(c.req.method === 'HEAD' ? null : r.body, { status: r.status, headers: out });
+});
+
 app.get('/api/game', async (c) => {
   const since = c.req.query('since') ?? '';
   const [changes, docs, state] = await Promise.all([
