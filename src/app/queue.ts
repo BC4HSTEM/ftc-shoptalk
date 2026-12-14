@@ -1,12 +1,16 @@
 /**
  * Offline-first capture queue, stored in IndexedDB.
  * Everything is saved on the phone first, then sent when there is a connection.
- * Audio never leaves the phone in v1: it is transcribed on the device in a later milestone.
+ * Audio never leaves the phone: it is transcribed on the device (transcribe.ts), the text is sent, and the
+ * recording is then deleted from the phone too.
  */
 import { createStore, entries, get, set } from 'idb-keyval';
 import type { Capture } from '../shared/capture';
+import { hasModelConsent, transcribe } from './transcribe';
 
 export type PhotoState = 'pending' | 'uploaded' | 'on-phone';
+/** none: no voice note. pending: waiting for the speech model. working, done, failed: as they say. */
+export type TranscriptState = 'none' | 'pending' | 'working' | 'done' | 'failed';
 export type QueuedCapture = {
   meta: Capture;
   audio: Blob | null;
@@ -14,7 +18,14 @@ export type QueuedCapture = {
   photoStates: PhotoState[];
   status: 'queued' | 'sent' | 'rejected';
   error?: string;
+  transcriptState?: TranscriptState;
+  transcript?: string;
+  transcriptSent?: boolean;
+  transcriptError?: string;
 };
+
+/** Captures saved before transcription existed have no state: work it out from the audio. */
+export const transcriptStateOf = (i: QueuedCapture): TranscriptState => i.transcriptState ?? (i.audio ? 'pending' : 'none');
 
 const store = createStore('shoptalk', 'captures');
 const listeners = new Set<() => void>();
@@ -27,9 +38,14 @@ export const onQueueChange = (fn: () => void) => {
 const changed = () => listeners.forEach((fn) => fn());
 
 export async function enqueue(item: Omit<QueuedCapture, 'status' | 'photoStates'>) {
-  await set(item.meta.id, { ...item, status: 'queued', photoStates: item.photos.map(() => 'pending') } satisfies QueuedCapture, store);
+  await set(
+    item.meta.id,
+    { ...item, status: 'queued', photoStates: item.photos.map(() => 'pending'), transcriptState: item.audio ? 'pending' : 'none' } satisfies QueuedCapture,
+    store,
+  );
   changed();
   void flush();
+  void transcribePending();
 }
 
 export async function listQueue(): Promise<QueuedCapture[]> {
@@ -67,6 +83,7 @@ async function doFlush() {
         await save(item);
       }
       if (item.status === 'sent') await uploadPhotos(item);
+      if (item.status === 'sent' && item.transcriptState === 'done' && !item.transcriptSent) await sendTranscript(item);
     } catch {
       return; // network dropped: stop and retry on the next 'online' event
     }
@@ -88,6 +105,61 @@ async function uploadPhotos(item: QueuedCapture) {
   }
 }
 
+async function sendTranscript(item: QueuedCapture) {
+  const r = await fetch(`/api/captures/${item.meta.id}/transcript`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: item.transcript ?? '' }),
+  });
+  if (!r.ok) return; // try again on the next flush
+  item.transcriptSent = true;
+  await save(item);
+}
+
+// ---------------------------------------------------------------- on-device transcription
+
+let speechModel = 'whisper-base.en';
+/** Set from the team config when the app starts. */
+export const setSpeechModel = (model: string) => (speechModel = model);
+
+let transcribing: Promise<void> | null = null;
+/** Transcribe saved voice notes one at a time, oldest first. Needs the phone's OK to download the model. */
+export function transcribePending(): Promise<void> {
+  if (!hasModelConsent()) return Promise.resolve();
+  transcribing ??= doTranscribe().finally(() => (transcribing = null));
+  return transcribing;
+}
+
+async function doTranscribe() {
+  const items = (await listQueue()).reverse().filter((i) => i.audio && ['pending', 'working'].includes(transcriptStateOf(i)));
+  for (const item of items) {
+    item.transcriptState = 'working';
+    await save(item);
+    try {
+      item.transcript = await transcribe(item.audio!, speechModel);
+      item.transcriptState = 'done';
+      item.audio = null; // the words are kept; the recording is deleted from the phone
+      delete item.transcriptError;
+    } catch (e) {
+      item.transcriptState = 'failed';
+      item.transcriptError = e instanceof Error ? e.message : String(e);
+    }
+    await save(item);
+  }
+  void flush();
+}
+
+/** Try failed transcriptions again (e.g. after the model download was interrupted). */
+export async function retryTranscripts() {
+  for (const item of await listQueue()) {
+    if (item.transcriptState === 'failed' && item.audio) {
+      item.transcriptState = 'pending';
+      await save(item);
+    }
+  }
+  return transcribePending();
+}
+
 async function save(item: QueuedCapture) {
   await set(item.meta.id, item, store);
   changed();
@@ -98,6 +170,11 @@ export const getQueued = (id: string) => get<QueuedCapture>(id, store);
 /** Retry when the connection comes back and whenever the app opens. */
 export function startAutoFlush() {
   addEventListener('online', () => void flush());
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void flush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    void flush();
+    void transcribePending();
+  });
   void flush();
+  void transcribePending();
 }

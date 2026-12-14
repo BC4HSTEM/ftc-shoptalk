@@ -160,6 +160,13 @@ describe('captures', () => {
     const today = (await p('/api/captures?date=2026-12-13')).body.captures;
     expect(today.find((x: { id: string }) => x.id === c.id)?.author).toBe('Sam');
 
+    // The phone sends the transcript after transcribing on the device.
+    const t = await p(`/api/captures/${c.id}/transcript`, { method: 'PUT', body: { text: ' Widened the gap. ' } });
+    expect(t.status).toBe(200);
+    expect((await p('/api/captures?date=2026-12-13')).body.captures.find((x: { id: string }) => x.id === c.id)).toMatchObject({ transcript: 'Widened the gap.', status: 'transcribed' });
+    expect((await p('/api/captures/nope/transcript', { method: 'PUT', body: { text: 'x' } })).status).toBe(404);
+    expect((await p(`/api/captures/${c.id}/transcript`, { method: 'PUT', body: { text: 'x'.repeat(10_001) } })).status).toBe(400);
+
     // Hidden people can no longer be picked.
     await m(`/api/admin/roster/${sam.id}`, { method: 'PATCH', body: { active: false } });
     expect((await p('/api/captures', { body: capture(sam.id) })).status).toBe(400);

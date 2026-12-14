@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PublicConfig } from '../api';
 import { navigate } from '../router';
 
-type Row = { id: string; robotId: string; subsystemId: string | null; stepId: string; author: string; capturedAt: string; note: string | null; hasAudio: number; photoCount: number };
+type Row = { id: string; robotId: string; subsystemId: string | null; stepId: string; author: string; capturedAt: string; note: string | null; transcript: string | null; hasAudio: number; photoCount: number };
 
 /** Everything the team sent today, grouped by robot. */
 export function Today({ config }: { config: PublicConfig }) {
@@ -40,7 +40,9 @@ export function Today({ config }: { config: PublicConfig }) {
                         {r.hasAudio ? ' · 🎙' : ''}
                         {r.photoCount ? ` · 📷×${r.photoCount}` : ''}
                       </small>
+                      {r.transcript && <p className="said">“{r.transcript}”</p>}
                       {r.note && <p>{r.note}</p>}
+                      {r.hasAudio && !r.transcript ? <p className="hint">Voice note still being transcribed on the phone</p> : null}
                     </div>
                   </li>
                 );
