@@ -221,3 +221,11 @@ main.gameask { max-width: none; padding: 0; margin: 0; height: 100dvh; display: 
 .gameask header a { color: #8fb3ff; }
 .gameask iframe { flex: 1; width: 100%; border: 0; background: #f3f4f6; margin-bottom: env(safe-area-inset-bottom); }
 .voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nb-party { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: #111a2e; border: 1px dashed #2a3958; }
+.nb-party > summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
+.nb-party > summary .hint { font-weight: 400; font-size: 0.8rem; }
+.nb-party ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+.nb-party li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start; overflow-wrap: anywhere; }
+.nb-party li b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: #111a2e; font-weight: 800; }
+.nb-party li small { display: block; color: #8a96ad; }
+.nb-party mark { background: #f05bb5; color: #111a2e; border-radius: 3px; padding: 0 2px; }

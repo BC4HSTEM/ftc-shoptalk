@@ -18,6 +18,8 @@ export interface NotebookCapture {
   transcript: string | null;
   hasAudio: boolean;
   photoCount: number;
+  /** AI draft of the design-process entry (summarizer plug-in), with numbers to check. */
+  party?: { steps: Record<string, string>; flags: string[]; model: string } | null;
 }
 export interface NotebookCommit {
   kind: 'commit';

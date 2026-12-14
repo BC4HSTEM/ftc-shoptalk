@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { MODEL_PROXY, upstreamFor } from '../shared/modelproxy';
+import { draftParty, summarizerOn } from './partydraft';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
@@ -19,6 +20,8 @@ export interface Env {
   DB: D1Database;
   /** Optional. Photo storage needs R2, which requires a payment method on the Cloudflare account. */
   MEDIA?: R2Bucket;
+  /** Optional. Workers AI, for the "workers-ai" summarizer plug-in (PARTY drafts). */
+  AI?: Ai;
   /** Worker secrets, set with `npx wrangler secret put <NAME>`. Their names come from the config. */
   [secret: string]: unknown;
 }
@@ -299,6 +302,8 @@ app.post('/api/captures', async (c) => {
     .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count)
     .run();
 
+  // A typed note can be drafted now; a voice note is drafted when its words arrive (PUT .../transcript).
+  if (meta.changes > 0 && r.note) draftLater(c, r.id);
   return c.json({ ok: true, id: r.id, created: meta.changes > 0, sessionDate: r.session_date, photoStorage: Boolean(c.env.MEDIA) });
 });
 
@@ -316,7 +321,28 @@ app.put('/api/captures/:id/transcript', async (c) => {
     .bind(text, c.req.param('id'))
     .run();
   if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture. Send the capture first.' });
+  draftLater(c, c.req.param('id'));
   return c.json({ ok: true });
+});
+
+/** Draft a capture's PARTY entry after the response is sent (only when the summarizer is on). */
+function draftLater(c: C, id: string) {
+  if (!summarizerOn(config, c.env)) return;
+  const job = draftParty(c.env, config, id);
+  try {
+    c.executionCtx.waitUntil(job);
+  } catch {
+    void job; // no execution context (tests): let it run
+  }
+}
+
+/** Mentors: draft (or redraft) a capture's PARTY entry now, and wait for it. */
+app.post('/api/admin/captures/:id/party', async (c) => {
+  if (!summarizerOn(config, c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
+  await draftParty(c.env, config, c.req.param('id'));
+  const r = await c.env.DB.prepare('SELECT party, party_flags, party_error FROM captures WHERE id = ?').bind(c.req.param('id')).first<Record<string, string | null>>();
+  if (!r) return fail(c, { status: 404, error: 'Unknown capture.' });
+  return c.json({ ok: !r.party_error, party: r.party ? JSON.parse(r.party) : null, flags: JSON.parse(r.party_flags ?? '[]'), error: r.party_error });
 });
 
 /** Upload photo n (0-based) of a capture. Needs the optional R2 binding MEDIA. */
@@ -415,7 +441,8 @@ function notebookQuery(c: C): NotebookQuery | null {
 async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count
+      `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
+              party, party_flags, party_model
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(season, from, to)
@@ -447,6 +474,9 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
       transcript: (r.transcript as string) ?? null,
       hasAudio: Boolean(r.has_audio),
       photoCount: Number(r.photo_count ?? 0),
+      party: r.party
+        ? { steps: JSON.parse(String(r.party)) as Record<string, string>, flags: JSON.parse(String(r.party_flags ?? '[]')) as string[], model: String(r.party_model ?? '') }
+        : null,
     })),
     ...comms.results.map((r) => ({
       kind: 'commit' as const,
