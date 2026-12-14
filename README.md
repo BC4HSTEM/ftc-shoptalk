@@ -107,6 +107,7 @@ Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's docum
   - shows a yellow banner on every phone until someone opens **Game manual**;
   - is listed on that screen with a link to the official document;
   - is posted to any Discord or Slack delivery whose webhook secret is set (`npx wrangler secret put DISCORD_WEBHOOK_URL`).
+  - is emailed from the team's Gmail account by a free Google Apps Script. No domain is needed; see the setup steps at the top of [docs/game-watch-email.gs](docs/game-watch-email.gs).
 - **If the page changes shape.** If fewer than 5 documents can be read, the check is saved as failed and nothing is marked as changed.
 - **Check now.** Mentors can run a check from the Game manual screen.
 
