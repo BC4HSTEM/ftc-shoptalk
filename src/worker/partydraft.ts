@@ -24,9 +24,12 @@ export function summarizerOn(config: ResolvedConfig, env: Env): string | null {
 export async function draftParty(env: Env, config: ResolvedConfig, captureId: string, now = () => new Date().toISOString()): Promise<void> {
   const model = summarizerOn(config, env);
   if (!model) return;
-  const row = await env.DB.prepare('SELECT note, transcript FROM captures WHERE id = ?').bind(captureId).first<{ note: string | null; transcript: string | null }>();
-  const source = draftSource(row?.note ?? null, row?.transcript ?? null);
-  if (!row || source.length < 20) return; // too little to sort
+  const row = await env.DB.prepare('SELECT note, transcript, party_checked_by FROM captures WHERE id = ?')
+    .bind(captureId)
+    .first<{ note: string | null; transcript: string | null; party_checked_by: string | null }>();
+  if (!row || row.party_checked_by) return; // a student's checked entry is never redrafted
+  const source = draftSource(row.note, row.transcript);
+  if (source.length < 20) return; // too little to sort
   const save = (party: string | null, flags: string | null, error: string | null) =>
     env.DB.prepare('UPDATE captures SET party = ?, party_flags = ?, party_model = ?, party_at = ?, party_error = ? WHERE id = ?')
       .bind(party, flags, model, now(), error, captureId)
