@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { retryTranscripts, transcribePending } from '../queue';
+import { keepAudioOnly, retryTranscripts, transcribePending } from '../queue';
 import { giveModelConsent, hasModelConsent, MODEL_MB, modelState, onModelState, type ModelState } from '../transcribe';
 
 /**
@@ -53,7 +53,10 @@ export function VoiceBanner({ waiting, failed, error, model }: { waiting: number
           {failed} voice note{failed === 1 ? '' : 's'} could not be transcribed
         </strong>
         {(error || state.phase === 'error') && <p className="error">{error || (state.phase === 'error' && state.message)}</p>}
-        <button onClick={() => void retryTranscripts()}>Try again</button>
+        <div className="voice-actions">
+          <button onClick={() => void retryTranscripts()}>Try again</button>
+          <button className="secondary" onClick={() => void keepAudioOnly()}>Keep as audio only</button>
+        </div>
       </div>
     );
   }

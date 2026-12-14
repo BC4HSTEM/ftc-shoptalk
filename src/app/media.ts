@@ -14,11 +14,21 @@ export async function downscalePhoto(file: Blob, maxSide = 1600, quality = 0.82)
   );
 }
 
-/** Best MediaRecorder format this browser supports (Safari: mp4, Chrome/Firefox: webm). */
-export function pickAudioType(): string | undefined {
-  return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(
-    (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t),
-  );
+/**
+ * Safari (every browser on iPhone is Safari underneath) can record webm/opus but cannot decode it again for
+ * transcription, so WebKit gets mp4 first. Chrome, Edge and Firefox record and decode webm/opus well.
+ */
+export const isWebKitOnly = (ua: string) => /AppleWebKit/.test(ua) && !/Chrome\/|Chromium|Edg\/|Android/.test(ua);
+
+/** Best MediaRecorder format this browser supports and can also decode for voice-to-text. */
+export function pickAudioType(
+  ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  supported: (t: string) => boolean = (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t),
+): string | undefined {
+  const order = isWebKitOnly(ua)
+    ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
+    : ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'];
+  return order.find(supported);
 }
 
 export const buzz = (ms: number | number[]) => navigator.vibrate?.(ms);

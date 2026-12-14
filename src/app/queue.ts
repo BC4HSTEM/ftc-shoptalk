@@ -160,6 +160,16 @@ export async function retryTranscripts() {
   return transcribePending();
 }
 
+/** Stop trying on notes that cannot be transcribed: the recording stays on this phone, without text. */
+export async function keepAudioOnly() {
+  for (const item of await listQueue()) {
+    if (item.transcriptState === 'failed') {
+      item.transcriptState = 'none';
+      await save(item);
+    }
+  }
+}
+
 async function save(item: QueuedCapture) {
   await set(item.meta.id, item, store);
   changed();
