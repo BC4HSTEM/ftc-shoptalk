@@ -54,21 +54,55 @@ function getWorker(): Worker {
   return worker;
 }
 
+/** decodeAudioData, in both its forms: some iPhone Safari versions only call back and never resolve. */
+function decode(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise((resolve, reject) => {
+    const p = ctx.decodeAudioData(data, resolve, (e) => reject(e ?? new Error('decode failed')));
+    p?.then(resolve, reject);
+  });
+}
+
+/** Mono mix and straight-line resample: the fallback when a browser refuses a 16 kHz OfflineAudioContext. */
+export function mixAndResample(channels: Float32Array[], fromRate: number, toRate: number): Float32Array {
+  const n = channels[0]?.length ?? 0;
+  const mono = new Float32Array(n);
+  for (const ch of channels) for (let i = 0; i < n; i++) mono[i] += ch[i] / channels.length;
+  if (fromRate === toRate) return mono;
+  const out = new Float32Array(Math.max(1, Math.floor((n * toRate) / fromRate)));
+  const step = fromRate / toRate;
+  for (let i = 0; i < out.length; i++) {
+    const x = i * step;
+    const j = Math.floor(x);
+    const a = mono[j] ?? 0;
+    const b = mono[j + 1] ?? a;
+    out[i] = a + (b - a) * (x - j);
+  }
+  return out;
+}
+
 /** Any recording (webm/opus on Android, mp4/aac on iPhone) → 16 kHz mono samples, what Whisper expects. */
 export async function toWhisperSamples(audio: Blob): Promise<Float32Array> {
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new Ctx();
+  const rate = 16_000;
+  let decoded: AudioBuffer;
   try {
-    const decoded = await ctx.decodeAudioData(await audio.arrayBuffer());
-    const rate = 16_000;
+    decoded = await decode(ctx, await audio.arrayBuffer());
+  } catch (e) {
+    throw new Error(`This phone could not read the recording (${audio.type || 'unknown type'}): ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    void ctx.close();
+  }
+  try {
     const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
     const src = offline.createBufferSource();
     src.buffer = decoded; // more than one channel is mixed down to mono by the 1-channel context
     src.connect(offline.destination);
     src.start();
     return (await offline.startRendering()).getChannelData(0);
-  } finally {
-    void ctx.close();
+  } catch {
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
+    return mixAndResample(channels, decoded.sampleRate, rate);
   }
 }
 

@@ -18,12 +18,13 @@ export function QueueList({ config, robotId }: { config: PublicConfig; robotId?:
   }, [robotId]);
 
   const waiting = all.filter((i) => ['pending', 'working'].includes(transcriptStateOf(i))).length;
-  const failed = all.filter((i) => transcriptStateOf(i) === 'failed').length;
+  const failedItems = all.filter((i) => transcriptStateOf(i) === 'failed');
+  const failed = failedItems.length;
 
   if (!items.length) return null;
   return (
     <section className="queue">
-      {config.speechModel && <VoiceBanner waiting={waiting} failed={failed} model={config.speechModel} />}
+      {config.speechModel && <VoiceBanner waiting={waiting} failed={failed} error={failedItems[0]?.transcriptError} model={config.speechModel} />}
       <h2 className="label">On this phone</h2>
       <ul>
         {items.map((i) => {
