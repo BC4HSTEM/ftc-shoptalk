@@ -44,7 +44,7 @@ describe('buildNotebook', () => {
       capture({ track: 'dev', author: 'Sam', at: '2026-12-13T21:30:00Z' }),
       commit({}),
       commit({ robotId: null, subsystemId: 'software', area: 'docs', stepId: 'rapid-prototype' }),
-      capture({ robotId: 'mentors', subsystemId: null, at: '2026-12-12T20:00:00Z' }),
+      capture({ robotId: 'mentors-green', subsystemId: null, at: '2026-12-12T20:00:00Z' }),
       // 11:30 pm Eastern is still Dec 13; 00:30 am is Dec 14.
       capture({ at: '2026-12-14T04:30:00Z' }),
       capture({ at: '2026-12-14T05:30:00Z' }),
@@ -74,7 +74,7 @@ describe('buildNotebook', () => {
       '3 people logged 4 build notes, 2 code commits and 2 photos on Green Bot (intake, launcher) and shared work (software). ' +
         'Steps: Rapid Prototype & Build ×5, Test & Measure ×1.',
     );
-    expect(days[2].overview).toMatch(/^1 person logged 1 build note on Mentor Bot \(general\)/);
+    expect(days[2].overview).toMatch(/^1 person logged 1 build note on Mentor Green Bot \(general\)/);
   });
 });
 
@@ -116,5 +116,9 @@ describe('robot profiles', () => {
     expect(profileTrust('bots/green/main', 'green')).toBeGreaterThan(profileTrust('bots/green/feature/x', 'green'));
     expect(profileTrust('bots/green/feature/x', 'green')).toBeGreaterThan(profileTrust('main', 'green'));
     expect(profileTrust('main', 'green')).toBeGreaterThan(profileTrust('bots/orange/main', 'green'));
+    // A mentor bot's main, named by branchRobots, beats its feature branches.
+    expect(profileTrust('bots/mentors/orange/main', 'mentors-orange', 'mentors-orange')).toBe(3);
+    expect(profileTrust('bots/mentors/orange/feature/x', 'mentors-orange', 'mentors-orange')).toBe(2);
+    expect(profileTrust('bots/mentors/green/main', 'mentors-orange', 'mentors-green')).toBe(0);
   });
 });

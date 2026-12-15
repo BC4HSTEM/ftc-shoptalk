@@ -221,7 +221,7 @@ describe('commit ingest (GitHub Action)', () => {
     await p('/api/join', { body: { code: JOIN } });
     const { commits } = (await p('/api/commits?date=2026-12-13')).body;
     expect(commits).toHaveLength(1);
-    expect(commits[0]).toMatchObject({ robotId: 'mentors', subsystemId: 'leds', stepId: 'rapid-prototype', sections: { did: 'called showAlliance' } });
+    expect(commits[0]).toMatchObject({ robotId: 'mentors-green', subsystemId: 'leds', stepId: 'rapid-prototype', sections: { did: 'called showAlliance' } });
   });
   it('commits are not readable without joining', async () => {
     expect((await phone()('/api/commits')).status).toBe(401);
@@ -238,14 +238,14 @@ describe('robot profiles and the notebook', () => {
     const send = async (branch: string, motor: string) =>
       ((await (await post('/api/ingest/profiles', { repo, branch, profiles: [{ robotId: 'mentors', profile: mentors(motor) }, { robotId: 'nobot', profile: {} }] })).json()) as Record<string, any>).profiles;
     expect((await send('main', 'A'))[0]).toMatchObject({ saved: true });
-    expect((await send('bots/mentors/main', 'B'))[0]).toMatchObject({ saved: true });
-    expect((await send('main', 'C'))[0]).toMatchObject({ saved: false, reason: 'keeping the copy from bots/mentors/main' });
+    expect((await send('bots/mentors/green/main', 'B'))[0]).toMatchObject({ robotId: 'mentors-green', saved: true });   // "mentors" is mentors-green's alias
+    expect((await send('main', 'C'))[0]).toMatchObject({ saved: false, reason: 'keeping the copy from bots/mentors/green/main' });
     expect((await send('main', 'C'))[1]).toMatchObject({ saved: false, reason: 'not a robot in shoptalk.config.json' });
 
     const p = phone();
     await p('/api/join', { body: { code: JOIN } });
-    const r = (await p('/api/robots/mentors/mechanisms')).body;
-    expect(r.source.branch).toBe('bots/mentors/main');
+    const r = (await p('/api/robots/mentors/mechanisms')).body;   // the old id still opens it
+    expect(r.source.branch).toBe('bots/mentors/green/main');
     expect(r.mechanisms[0]).toMatchObject({ name: 'intake', subsystemId: 'intake', facts: [['Motor type', 'B']] });
     expect((await p('/api/robots/green/mechanisms')).body).toMatchObject({ source: null, mechanisms: [] });
   });

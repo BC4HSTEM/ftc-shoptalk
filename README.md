@@ -55,7 +55,7 @@ npx wrangler secret put MENTOR_PIN
 
 ### Code commits in the notebook (GitHub)
 Commits written in your process format (e.g. `R(intake): widen roller gap`) become the **dev** side of each mechanism's notebook entries.
-1. In `shoptalk.config.json`, add `{ "type": "github", "repo": "owner/name" }` to `plugins.sources`. Branches named `bots/<robot id>/...` belong to that robot; other branches are shared. The scope in brackets picks the subsystem by `id` or `aliases`.
+1. In `shoptalk.config.json`, add `{ "type": "github", "repo": "owner/name" }` to `plugins.sources`. Branches named `bots/<robot id>/...` belong to that robot; other branches are shared. For other layouts, map branches to robots with `branchRobots`, e.g. `{ "bots/mentors/green/**": "mentors-green" }` (first match wins). A renamed robot can keep its old id in `aliases`, so printed QR labels and queued captures still work. The scope in brackets picks the subsystem by `id` or `aliases`.
 2. Make a long random token and give it to both sides:
    ```bash
    TOKEN=$(openssl rand -hex 32)

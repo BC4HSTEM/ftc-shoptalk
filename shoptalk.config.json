@@ -15,7 +15,8 @@
   },
   "process": "party",
   "robots": [
-    { "id": "mentors", "name": "Mentor Bot", "color": "#8a96ad" },
+    { "id": "mentors-green", "name": "Mentor Green Bot", "color": "#2f9e6f", "aliases": ["mentors"] },
+    { "id": "mentors-orange", "name": "Mentor Orange Bot", "color": "#c96a2b" },
     { "id": "orange", "name": "Orange Bot", "color": "#ff8a3d" },
     { "id": "green", "name": "Green Bot", "color": "#3ddc97" }
   ],
@@ -39,7 +40,17 @@
     "auth": [{ "type": "join-code" }],
     "transcriber": { "type": "browser-whisper", "model": "whisper-base.en" },
     "summarizer": { "type": "workers-ai", "model": "@cf/openai/gpt-oss-120b" },
-    "sources": [{ "type": "github", "repo": "BC4HSTEM/bc4hstem-2026-2027-biobuzz" }],
+    "sources": [
+      {
+        "type": "github",
+        "repo": "BC4HSTEM/bc4hstem-2026-2027-biobuzz",
+        "branchRobots": {
+          "bots/mentors/green/**": "mentors-green",
+          "bots/mentors/orange/**": "mentors-orange",
+          "bots/mentors/**": "mentors-green"
+        }
+      }
+    ],
     "deliveries": [{ "type": "markdown" }]
   }
 }

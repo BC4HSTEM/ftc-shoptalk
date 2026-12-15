@@ -13,10 +13,14 @@ export const ProfileIngestSchema = z.object({
   profiles: z.array(z.object({ robotId: z.string().min(1), profile: z.record(z.string(), z.unknown()) })).max(20),
 });
 
-/** How much a branch's copy of a robot's profile is trusted: that robot's own main wins. */
-export function profileTrust(branch: string, robotId: string): number {
-  if (branch === `bots/${robotId}/main`) return 3;
-  if (branch.startsWith(`bots/${robotId}/`)) return 2;
+/**
+ * How much a branch's copy of a robot's profile is trusted: that robot's own main wins, then its other branches,
+ * then main. branchRobot is the robot the branch belongs to (robotForBranch); without it, bots/<robot>/... decides.
+ * So with branchRobots { "bots/mentors/green/**": "mentors-green" }, bots/mentors/green/main is mentors-green's main.
+ */
+export function profileTrust(branch: string, robotId: string, branchRobot?: string | null): number {
+  const owner = branchRobot !== undefined ? branchRobot : (/^bots\/([^/]+)\//.exec(branch)?.[1] ?? null);
+  if (owner === robotId) return /^bots\/(?:[^/]+\/)*main$/.test(branch) && !branch.includes('/feature/') ? 3 : 2;
   if (branch === 'main') return 1;
   return 0;
 }
