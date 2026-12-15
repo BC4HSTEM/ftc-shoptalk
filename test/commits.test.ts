@@ -46,9 +46,16 @@ describe('parseMessage', () => {
 describe('robots and subsystems', () => {
   it('takes the robot from bots/<robot>/... branches', () => {
     expect(robotForBranch('bots/green/main', config)).toBe('green');
-    expect(robotForBranch('bots/mentors/feature/leds', config)).toBe('mentors');
+    expect(robotForBranch('bots/orange/feature/leds', config)).toBe('orange');
     expect(robotForBranch('bots/purple/main', config)).toBeNull();
     expect(robotForBranch('main', config)).toBeNull();
+  });
+  it("gives each mentor bot its own robot (the team's branchRobots)", () => {
+    const branchRobots = (teamConfig.plugins.sources[0] as { branchRobots: Record<string, string> }).branchRobots;
+    expect(robotForBranch('bots/mentors/green/main', config, branchRobots)).toBe('mentors-green');
+    expect(robotForBranch('bots/mentors/orange/feature/tank', config, branchRobots)).toBe('mentors-orange');
+    expect(robotForBranch('bots/mentors/feature/leds', config, branchRobots)).toBe('mentors-green');   // before the split
+    expect(robotForBranch('bots/green/main', config, branchRobots)).toBe('green');
   });
   it('lets branchRobots override, with * and ** globs', () => {
     expect(robotForBranch('demo/x', config, { 'demo/**': 'orange' })).toBe('orange');

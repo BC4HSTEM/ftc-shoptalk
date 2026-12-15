@@ -2,6 +2,7 @@
  * A capture: one voice note, photos and/or typed note sent from a phone.
  * The phone creates the id, so retrying an upload after being offline never makes duplicates.
  */
+import { resolveRobotId } from './robots';
 import { z } from 'zod';
 import type { ResolvedConfig } from './config/schema';
 import { seasonFor } from './season';
@@ -56,6 +57,7 @@ export function parseCapture(
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`) };
   }
   const c = parsed.data;
+  c.robotId = resolveRobotId(c.robotId, config.robots) ?? c.robotId;   // an old id (alias) becomes the current one
   const errors: string[] = [];
   if (!config.robots.some((r) => r.id === c.robotId)) errors.push(`robotId: unknown robot "${c.robotId}"`);
   if (!config.process.steps.some((s) => s.id === c.stepId)) errors.push(`stepId: unknown step "${c.stepId}"`);

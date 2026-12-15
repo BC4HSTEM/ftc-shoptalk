@@ -8,7 +8,8 @@ import { isSessionDate, parseCapture, sessionDate } from '../shared/capture';
 import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '../shared/roster';
 import { join, lockMentor, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
 import { d1AuthStore } from './store';
-import { commitToRow, IngestSchema, type CommitRow } from '../shared/commits';
+import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../shared/commits';
+import { resolveRobotId } from '../shared/robots';
 import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookEntry } from '../shared/notebook';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
@@ -139,13 +140,16 @@ app.post('/api/ingest/profiles', async (c) => {
   const { branch, sha, profiles } = parsed.data;
   const today = sessionDate(new Date().toISOString(), config.team.timezone);
   const result: { robotId: string; saved: boolean; reason?: string }[] = [];
-  for (const { robotId, profile } of profiles) {
+  const branchRobots = githubSource?.branchRobots ?? {};
+  const owner = robotForBranch(branch, config, branchRobots);
+  for (const { robotId: sentId, profile } of profiles) {
+    const robotId = resolveRobotId(sentId, config.robots) ?? sentId;
     if (!config.robots.some((r) => r.id === robotId)) {
       result.push({ robotId, saved: false, reason: 'not a robot in shoptalk.config.json' });
       continue;
     }
     const have = await c.env.DB.prepare('SELECT branch FROM robot_profiles WHERE robot_id = ?').bind(robotId).first<{ branch: string }>();
-    if (have && profileTrust(have.branch, robotId) > profileTrust(branch, robotId)) {
+    if (have && profileTrust(have.branch, robotId, robotForBranch(have.branch, config, branchRobots)) > profileTrust(branch, robotId, owner)) {
       result.push({ robotId, saved: false, reason: `keeping the copy from ${have.branch}` });
       continue;
     }
@@ -604,7 +608,7 @@ app.delete('/api/admin/measurements/:id', async (c) => {
 
 /** A robot's mechanisms and their details, from its Workbench profile. */
 app.get('/api/robots/:id/mechanisms', async (c) => {
-  const id = c.req.param('id');
+  const id = resolveRobotId(c.req.param('id'), config.robots) ?? c.req.param('id');
   if (!config.robots.some((r) => r.id === id)) return fail(c, { status: 404, error: 'Unknown robot' });
   const row = await c.env.DB.prepare('SELECT profile, branch, sha, updated_at AS updatedAt FROM robot_profiles WHERE robot_id = ?')
     .bind(id)

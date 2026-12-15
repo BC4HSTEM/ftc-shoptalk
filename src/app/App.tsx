@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchConfig, fetchMe, type Me, type PublicConfig } from './api';
 import { setSpeechModel, startAutoFlush } from './queue';
 import { usePath } from './router';
+import { resolveRobotId } from '../shared/robots';
 import { AdminQr } from './screens/AdminQr';
 import { AdminRoster } from './screens/AdminRoster';
 import { Capture } from './screens/Capture';
@@ -38,7 +39,9 @@ export function App() {
   if (!config || !me) return <main className="center">Loading…</main>;
   if (!me.joined) return <Join config={config} onJoined={() => void refreshMe()} />;
 
-  const [first, second, third] = path;
+  const [first, rawSecond, third] = path;
+  // An old robot id (a robot's alias, e.g. "mentors" on a printed QR label) opens the robot it now means.
+  const second = rawSecond && first !== 'admin' && first !== 'game' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
   if (first === 'today') return <Today config={config} />;
   if (first === 'game') return second === 'reference' ? <GameReference config={config} /> : second === 'ask' ? <GameAsk /> : <Game config={config} me={me} />;

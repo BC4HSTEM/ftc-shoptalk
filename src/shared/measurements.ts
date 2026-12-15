@@ -4,6 +4,7 @@
  * - field: the team's practice field build, checked against the game manual (element heights, positions).
  * With a target and tolerance, each measurement passes or fails, which makes T (Test & Measure) evidence.
  */
+import { resolveRobotId } from './robots';
 import { z } from 'zod';
 import type { ResolvedConfig } from './config/schema';
 import { sessionDate } from './capture';
@@ -65,6 +66,7 @@ export function parseMeasurement(body: unknown, config: ResolvedConfig): { ok: t
   const parsed = MeasurementSchema.safeParse(body);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`) };
   const m = parsed.data;
+  if (m.robotId) m.robotId = resolveRobotId(m.robotId, config.robots) ?? m.robotId;   // an old id (alias) becomes the current one
   const errors: string[] = [];
   if (m.robotId && !config.robots.some((r) => r.id === m.robotId)) errors.push(`robotId: unknown robot "${m.robotId}"`);
   if (m.subsystemId && !config.subsystems.some((s) => s.id === m.subsystemId)) errors.push(`subsystemId: unknown subsystem "${m.subsystemId}"`);

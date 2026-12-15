@@ -172,7 +172,15 @@ export const TeamConfigSchema = z
     /** Name of a built-in preset (e.g. "party"), or a full process definition. */
     process: z.union([z.string(), ProcessSchema]),
     robots: z
-      .array(z.object({ id, name: z.string().min(1), color: hexColor }))
+      .array(
+        z.object({
+          id,
+          name: z.string().min(1),
+          color: hexColor,
+          /** Old or other ids that still mean this robot, e.g. ["mentors"] after a rename: old QR labels and queued captures keep working. */
+          aliases: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'Use lowercase words')).default([]),
+        }),
+      )
       .min(1),
     subsystems: z
       .array(

@@ -43,6 +43,11 @@ describe('parseCapture', () => {
     }
   });
 
+  it("files an old robot id (an alias) under the robot it now means", () => {
+    const r = parseCapture({ ...base(), robotId: 'mentors' }, config);   // a QR label printed before the split
+    expect(r.ok && r.row.robot_id).toBe('mentors-green');
+  });
+
   it('subsystem is optional', () => {
     const { subsystemId: _, ...noSub } = base();
     expect(parseCapture(noSub, config).ok).toBe(true);
