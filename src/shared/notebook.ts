@@ -18,6 +18,8 @@ export interface NotebookCapture {
   transcript: string | null;
   hasAudio: boolean;
   photoCount: number;
+  /** When a mentor published it to the team website (null: not published). */
+  publishedAt?: string | null;
   /**
    * The design-process entry: an AI draft (summarizer plug-in) with numbers to check, until a student checks
    * it (checkedBy). A student can also write one by hand.

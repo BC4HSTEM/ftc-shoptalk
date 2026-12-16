@@ -416,3 +416,46 @@ describe('checking a PARTY entry', () => {
     expect(entry.party).toMatchObject({ checkedBy: 'Riley', steps: { pinpoint: 'Gap too narrow.' } });
   });
 });
+
+describe('publishing notes to the team website', () => {
+  it('only mentors publish, and only published notes are public', async () => {
+    const m = await mentorPhone();
+    const ana = (await m('/api/admin/roster', { body: { name: 'Ana' } })).body.person;
+    const p = phone('10.0.0.77');
+    await p('/api/join', { body: { code: JOIN } });
+    const c = { ...capture(ana.id), note: 'Swapped the intake roller for a softer one' };
+    await p('/api/captures', { body: c });
+
+    const open = phone('10.0.0.78'); // not joined: like the website's sync
+    const before = (await open('/api/public/notebook?season=2026-2027')).body;
+    expect(before.entries.find((e: { id: string }) => e.id === c.id)).toBeUndefined();
+
+    expect((await p(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: true } })).status).toBe(403);
+    expect((await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: 'yes' } })).status).toBe(400);
+    expect((await m('/api/admin/captures/nope/publish', { method: 'PUT', body: { published: true } })).status).toBe(404);
+    const pub = await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: true } });
+    expect(pub.body.publishedAt).toBeTruthy();
+
+    const after = (await open('/api/public/notebook?season=2026-2027')).body;
+    expect(after.entries.find((e: { id: string }) => e.id === c.id)).toMatchObject({
+      date: '2026-12-13', robot: 'green', robotName: 'Green Bot', mechanism: 'intake', step: 'R', track: 'build',
+      by: 'Ana', text: 'Swapped the intake roller for a softer one', party: null, photos: [],
+    });
+    // The mentor notebook shows it as published.
+    const nb = (await m('/api/notebook?season=2026-2027')).body;
+    expect(JSON.stringify(nb)).toContain(pub.body.publishedAt);
+
+    await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: false } });
+    expect((await open('/api/public/notebook?season=2026-2027')).body.entries.find((e: { id: string }) => e.id === c.id)).toBeUndefined();
+  });
+
+  it('refuses a note with no words, and has no photos without photo storage', async () => {
+    const m = await mentorPhone();
+    const ben = (await m('/api/admin/roster', { body: { name: 'Ben' } })).body.person;
+    const c = { ...capture(ben.id), note: undefined, hasAudio: true };
+    await m('/api/captures', { body: c });
+    expect((await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: true } })).status).toBe(400);
+    expect((await phone('10.0.0.79')(`/api/public/photos/${c.id}/0`)).status).toBe(404);
+    expect((await phone('10.0.0.79')('/api/public/notebook?season=nope')).status).toBe(400);
+  });
+});

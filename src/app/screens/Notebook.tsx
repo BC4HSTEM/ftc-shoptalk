@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { monthGrid, monthOf, monthTitle } from '../calendar';
-import { api, errorText, fetchRoster, getAuthor, type Person, type PublicConfig } from '../api';
+import { api, errorText, fetchRoster, getAuthor, type Me, type Person, type PublicConfig } from '../api';
 import { describeMeasurement, verdict } from '../../shared/measurements';
 import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
@@ -9,6 +9,42 @@ type Season = { id: string; name: string };
 const SECTION_LABELS: Record<string, string> = { problem: 'Problem', did: 'Did', result: 'Result', next: 'Next', rootCause: 'Root cause' };
 
 type Party = NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['party']>;
+
+/** True on a phone in mentor mode: shows the "Publish to website" buttons. */
+const MentorMode = createContext(false);
+
+/**
+ * Whether a note is on the team website. Mentors publish or take it down; everyone sees the badge.
+ * Only published notes (and, with photo storage on, their photos) are public.
+ */
+function Publish({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture' }> }) {
+  const mentor = useContext(MentorMode);
+  const [at, setAt] = useState<string | null>(entry.publishedAt ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!mentor) return at ? <span className="hint"> · on the website</span> : null;
+  const toggle = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ publishedAt: string | null }>(`/api/admin/captures/${entry.id}/publish`, { method: 'PUT', body: { published: !at } });
+      setAt(r.publishedAt);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      {' · '}
+      <button className="link small" disabled={busy} onClick={toggle} title={at ? 'Take this note off the team website' : 'Show this note (first name, words, photos) on the team website'}>
+        {at ? 'On the website: take down' : 'Publish to website'}
+      </button>
+      {error && <span className="error"> {error}</span>}
+    </>
+  );
+}
 
 /**
  * A capture's PARTY entry. An AI draft shows under the builder's words with numbers to check, until a student
@@ -99,7 +135,7 @@ function PartyEntry({ entry, config }: { entry: Extract<NotebookEntry, { kind: '
 }
 
 /** The documentation notebook: season → practice day → robot → mechanism, each with Dev and Build. */
-export function Notebook({ config }: { config: PublicConfig }) {
+export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [season, setSeason] = useState<string | null>(null);
   const [days, setDays] = useState<NotebookDay[] | null>(null);
@@ -121,6 +157,7 @@ export function Notebook({ config }: { config: PublicConfig }) {
   }, [season]);
 
   return (
+    <MentorMode.Provider value={me.role === 'mentor'}>
     <main className="notebook">
       <button className="link" onClick={() => navigate('/')}>‹ Home</button>
       <p className="kicker">{config.team.name}</p>
@@ -162,6 +199,7 @@ export function Notebook({ config }: { config: PublicConfig }) {
         ?.filter((d) => !picked || d.date === picked)
         .map((d, i) => <Day key={`${d.date}${picked ? '-picked' : ''}`} day={d} config={config} open={Boolean(picked) || i === 0} openAll={Boolean(picked)} />)}
     </main>
+    </MentorMode.Provider>
   );
 }
 
@@ -307,6 +345,7 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                     <small>
                       {time} · {e.author}
                       {e.photoCount ? ` · 📷×${e.photoCount}` : ''}
+                      <Publish entry={e} />
                     </small>
                   </>
                 )}
