@@ -173,12 +173,13 @@ async function sameToken(a: string, b: string) {
   return diff === 0 && a.length > 0;
 }
 
+// /api/public/* is open: it serves only the notebook entries a mentor published to the team website.
 // /api/game is open: it only repeats the game publisher's public document versions, and the team's
 // email alert script (docs/game-watch-email.gs) reads it without a session.
 const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
-  if (OPEN.has(c.req.path)) return next();
+  if (OPEN.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
   const who = await whoIs(store(c), token(c));
   if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
   c.set('who', who);
@@ -381,6 +382,19 @@ app.post('/api/admin/captures/:id/party', async (c) => {
   return c.json({ ok: !r.party_error, party: r.party ? JSON.parse(r.party) : null, flags: JSON.parse(r.party_flags ?? '[]'), error: r.party_error });
 });
 
+/** Mentors: publish a capture to the team website ({ published: true }), or take it down ({ published: false }). */
+app.put('/api/admin/captures/:id/publish', async (c) => {
+  const body = await readJson(c);
+  if (typeof body?.published !== 'boolean') return fail(c, { status: 400, error: 'Send { published: true } or { published: false }.' });
+  const id = c.req.param('id');
+  const row = await c.env.DB.prepare('SELECT note, transcript, party FROM captures WHERE id = ?').bind(id).first<Record<string, string | null>>();
+  if (!row) return fail(c, { status: 404, error: 'Unknown capture.' });
+  if (body.published && !row.note && !row.transcript && !row.party) return fail(c, { status: 400, error: 'Nothing to publish yet: the note has no words.' });
+  const at = body.published ? new Date().toISOString() : null;
+  await c.env.DB.prepare('UPDATE captures SET published_at = ? WHERE id = ?').bind(at, id).run();
+  return c.json({ ok: true, publishedAt: at });
+});
+
 /** Upload photo n (0-based) of a capture. Needs the optional R2 binding MEDIA. */
 app.put('/api/captures/:id/photos/:n', async (c) => {
   if (!c.env.MEDIA) {
@@ -478,7 +492,7 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
-              party, party_flags, party_model, party_checked_by
+              party, party_flags, party_model, party_checked_by, published_at
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(season, from, to)
@@ -510,6 +524,7 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
       transcript: (r.transcript as string) ?? null,
       hasAudio: Boolean(r.has_audio),
       photoCount: Number(r.photo_count ?? 0),
+      publishedAt: (r.published_at as string) ?? null,
       party: r.party
         ? {
             steps: JSON.parse(String(r.party)) as Record<string, string>,
@@ -636,6 +651,66 @@ app.get('/api/captures', async (c) => {
     .bind(date)
     .all();
   return c.json({ ok: true, date, captures: results });
+});
+
+// ---------------------------------------------------------------- public: the team website
+
+/**
+ * The notebook entries mentors published, for the team website's notebook (its sync reads this). Words a
+ * student checked come first: the checked PARTY entry, else the typed note, else the transcript. Authors are
+ * roster names (first names only). Photos are listed only when photo storage is on.
+ */
+app.get('/api/public/notebook', async (c) => {
+  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  if (!/^\d{4}-\d{4}$/.test(season)) return fail(c, { status: 400, error: 'season is like 2026-2027' });
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, session_date, track, note, transcript, party,
+            party_checked_by, media, published_at
+       FROM captures WHERE season = ? AND published_at IS NOT NULL ORDER BY captured_at`,
+  )
+    .bind(season)
+    .all<Record<string, string | null>>();
+  const base = new URL(c.req.url).origin;
+  const entries = results.map((r) => {
+    const step = config.process.steps.find((s) => s.id === r.step_id);
+    const robot = config.robots.find((x) => x.id === r.robot_id);
+    const party = r.party && r.party_checked_by ? (JSON.parse(r.party) as Record<string, string>) : null;
+    const media = c.env.MEDIA ? (JSON.parse(r.media ?? '[]') as string[]) : [];
+    return {
+      id: r.id,
+      date: r.session_date,
+      at: r.captured_at,
+      robot: r.robot_id,
+      robotName: robot?.name ?? r.robot_id,
+      mechanism: r.subsystem_id,
+      step: step?.letter ?? null,
+      stepName: step?.name ?? r.step_id,
+      track: r.track === 'dev' ? 'dev' : 'build',
+      by: r.author,
+      party: party
+        ? config.process.steps.filter((s) => party[s.id]).map((s) => ({ step: s.letter, name: s.name, text: party[s.id] }))
+        : null,
+      checkedBy: party ? r.party_checked_by : null,
+      text: party ? null : (r.note ?? r.transcript ?? null),
+      photos: media.map((_, n) => `${base}/api/public/photos/${r.id}/${n}`),
+    };
+  });
+  c.header('cache-control', 'public, max-age=300');
+  return c.json({ ok: true, team: config.team.name, season, entries });
+});
+
+/** Photo n of a published capture, from photo storage. Anything unpublished is "not found". */
+app.get('/api/public/photos/:id/:n', async (c) => {
+  if (!c.env.MEDIA) return fail(c, { status: 404, error: 'No photo storage.' });
+  const row = await c.env.DB.prepare('SELECT media FROM captures WHERE id = ? AND published_at IS NOT NULL')
+    .bind(c.req.param('id'))
+    .first<{ media: string }>();
+  const key = row ? (JSON.parse(row.media ?? '[]') as string[])[Number(c.req.param('n'))] : undefined;
+  const obj = key ? await c.env.MEDIA.get(key) : null;
+  if (!obj) return fail(c, { status: 404, error: 'Not found.' });
+  return new Response(obj.body, {
+    headers: { 'content-type': obj.httpMetadata?.contentType ?? 'image/jpeg', 'cache-control': 'public, max-age=86400' },
+  });
 });
 
 // ---------------------------------------------------------------- Game Watch

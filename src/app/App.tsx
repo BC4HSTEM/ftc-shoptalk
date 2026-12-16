@@ -47,7 +47,7 @@ export function App() {
   if (first === 'game') return second === 'reference' ? <GameReference config={config} /> : second === 'ask' ? <GameAsk /> : <Game config={config} me={me} />;
   if (first === 'new') return <NewEntry config={config} />;
   if (first === 'measure') return <Measure config={config} robotId={second} subsystemId={third} />;
-  if (first === 'notebook') return second ? <MechanismDetails config={config} robotId={second} /> : <Notebook config={config} />;
+  if (first === 'notebook') return second ? <MechanismDetails config={config} robotId={second} /> : <Notebook config={config} me={me} />;
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;
