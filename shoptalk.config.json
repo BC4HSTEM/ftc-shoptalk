@@ -34,7 +34,7 @@
   ],
   "timers": { "checkpointMinutes": 45, "practiceSchedule": [] },
   "capture": { "maxVoiceSeconds": 90, "maxPhotos": 4 },
-  "privacy": { "cloudAiAllowed": true, "audioRetentionHours": 0, "photoRetentionDays": 30 },
+  "privacy": { "cloudAiAllowed": true, "audioRetentionHours": 0, "photoRetentionDays": 365 },
   "digest": { "time": "21:00" },
   "plugins": {
     "auth": [{ "type": "join-code" }],
