@@ -10,10 +10,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "shoptalk", "migrations_dir": "migrations" }
   ],
-  // OPTIONAL photo storage. R2 needs a payment method on your Cloudflare account (the free allowance
-  // is 10 GB). Without it, photos stay on the builders' phones. To enable:
-  //   npx wrangler r2 bucket create shoptalk-media   then uncomment:
-  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shoptalk-media" }],
+  // Photo storage (R2, free up to 10 GB). Optional: forks without R2 can delete this line and photos
+  // stay on the builders' phones. To set it up on a new account, enable R2 in the dashboard, then:
+  //   npx wrangler r2 bucket create shoptalk-media
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shoptalk-media" }],
   // Workers AI for the "workers-ai" summarizer plug-in (PARTY drafts). Free daily allowance on every account;
   // only used when shoptalk.config.json allows cloud AI. Remove this line to cut it off at the platform level.
   "ai": { "binding": "AI" },

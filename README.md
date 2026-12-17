@@ -35,12 +35,12 @@ End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice
 
 ### Photos (optional storage)
 Photos are stored in Cloudflare **R2**, which needs a payment method on your Cloudflare account. The free allowance is 10 GB, far more than a team uses in a season.
-- **Without R2:** photos stay on the builder's phone, and the app marks them "stored on this phone".
-- **To turn it on:**
+- **To turn it on:** an account owner enables R2 once in the Cloudflare dashboard (R2 object storage → Purchase R2 Plan, $0/month). Then create the bucket. `wrangler.jsonc` already connects it:
 ```bash
 npx wrangler r2 bucket create shoptalk-media
-# then uncomment the "r2_buckets" line in wrangler.jsonc and deploy again
+npm run deploy
 ```
+- **Without R2:** delete the `"r2_buckets"` line in `wrangler.jsonc` before deploying. Photos then stay on the builder's phone, and the app marks them "stored on this phone".
 
 ### Sign-in: join code, roster and mentor PIN
 Set two secrets once. Pick a join code that's easy to type but not guessable (e.g. three words), and a different mentor PIN:
