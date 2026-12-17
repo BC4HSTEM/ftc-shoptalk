@@ -29,6 +29,7 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/game/reference')}>Quick reference</button>
         <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
+        {me.role === 'mentor' && <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>}
       </nav>
       <p className="note">
         {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}

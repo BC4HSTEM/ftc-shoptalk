@@ -153,6 +153,7 @@ function askForDraft(id: string) {
 let speechModel = 'whisper-base.en';
 /** Set from the team config when the app starts. */
 export const setSpeechModel = (model: string) => (speechModel = model);
+export const getSpeechModel = () => speechModel;
 
 let transcribing: Promise<void> | null = null;
 /** Transcribe saved voice notes one at a time, oldest first. Needs the phone's OK to download the model. */
