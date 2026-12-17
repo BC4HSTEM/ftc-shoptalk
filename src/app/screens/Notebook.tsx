@@ -67,6 +67,20 @@ function PartyEntry({ entry, config }: { entry: Extract<NotebookEntry, { kind: '
     setEditing(true);
     fetchRoster().then(setPeople, () => setPeople([]));
   };
+  const [drafting, setDrafting] = useState(false);
+  const draftNow = async () => {
+    setDrafting(true);
+    setError(null);
+    try {
+      const r = await api<{ party: Party | null; error: string | null }>(`/api/captures/${entry.id}/draft`, { method: 'POST' });
+      if (r.party) setParty(r.party);
+      else setError(r.error ?? 'No draft yet: the note may be too short to sort. Write the steps yourself.');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setDrafting(false);
+    }
+  };
   const save = async () => {
     setSaving(true);
     try {
@@ -106,7 +120,19 @@ function PartyEntry({ entry, config }: { entry: Extract<NotebookEntry, { kind: '
     );
   }
   if (!party) {
-    return entry.note || entry.transcript ? <button className="link small" onClick={startEdit}>+ Write PARTY entry</button> : null;
+    if (!entry.note && !entry.transcript) return null;
+    return (
+      <>
+        {config.aiDrafts && (
+          <button className="link small" disabled={drafting} onClick={draftNow}>
+            {drafting ? 'Sorting into PARTY… (up to 30 s)' : '✨ Sort into PARTY with AI'}
+          </button>
+        )}
+        {config.aiDrafts && ' · '}
+        <button className="link small" onClick={startEdit}>+ Write PARTY entry</button>
+        {error && <p className="error">{error}</p>}
+      </>
+    );
   }
   const shown = steps.filter((s) => party.steps[s.id]);
   const checked = Boolean(party.checkedBy);

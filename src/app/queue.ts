@@ -101,6 +101,7 @@ async function doFlush() {
           continue; // server trouble: try again later
         } else {
           item.status = 'sent';
+          if (item.meta.note?.trim()) askForDraft(item.meta.id); // a voice note asks once its words are sent
         }
         await save(item);
       }
@@ -136,6 +137,15 @@ async function sendTranscript(item: QueuedCapture) {
   if (!r.ok) return; // try again on the next flush
   item.transcriptSent = true;
   await save(item);
+  askForDraft(item.meta.id);
+}
+
+/**
+ * Ask the server to sort the note into PARTY steps with AI. Not awaited: it takes 10-30 s and the queue moves on.
+ * If the phone closes first (or the AI is off), nothing is lost: the server drafts missed notes every 10 minutes.
+ */
+function askForDraft(id: string) {
+  void fetch(`/api/captures/${id}/draft`, { method: 'POST' }).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------- on-device transcription

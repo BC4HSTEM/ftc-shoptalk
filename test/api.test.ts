@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
 import { checkGame } from '../src/worker/gamewatch';
-import { draftParty, summarizerOn } from '../src/worker/partydraft';
+import { draftMissed, draftParty, summarizerOn } from '../src/worker/partydraft';
 import { loadConfig } from '../src/shared/config/load';
 import teamConfig from '../shoptalk.config.json';
 
@@ -378,6 +378,39 @@ describe('PARTY drafts (summarizer plug-in)', () => {
     const broken = { run: async () => { throw new Error('quota used up'); } } as unknown as Ai;
     await draftParty({ DB: env.DB, AI: broken }, on, id);
     expect((await row())!.party_error).toBe('quota used up');
+  });
+  it('drafts a note once, even when two callers ask at the same time', async () => {
+    await seed('the windmill skipped a slot so we tightened the set screw and it fed all four');
+    let calls = 0;
+    const slow = { run: async () => { calls++; await new Promise((r) => setTimeout(r, 20)); return { response: JSON.stringify({ [ids[0]]: 'Windmill skipped.' }) }; } } as unknown as Ai;
+    await Promise.all([draftParty({ DB: env.DB, AI: slow }, on, id), draftParty({ DB: env.DB, AI: slow }, on, id)]);
+    expect(calls).toBe(1);
+    expect(JSON.parse((await row())!.party!)[ids[0]]).toBe('Windmill skipped.');
+    await draftParty({ DB: env.DB, AI: slow }, on, id); // already drafted: left alone
+    expect(calls).toBe(1);
+    await draftParty({ DB: env.DB, AI: ai(JSON.stringify({ [ids[0]]: 'Redrafted.' })) }, on, id, undefined, { force: true }); // a mentor's redraft
+    expect(JSON.parse((await row())!.party!)[ids[0]]).toBe('Redrafted.');
+  });
+  it('tries again when a draft was cut off before it saved anything', async () => {
+    await seed('the launcher was slow to spin up after each shot so we raised the target speed');
+    const now = '2026-12-17T10:00:00.000Z';
+    await env.DB.prepare('UPDATE captures SET party_at = ? WHERE id = ?').bind('2026-12-17T09:58:00.000Z', id).run(); // started 2 min ago
+    await draftParty({ DB: env.DB, AI: ai(JSON.stringify({ [ids[0]]: 'Too soon.' })) }, on, id, () => now);
+    expect((await row())!.party).toBeNull(); // might still be running
+    await env.DB.prepare('UPDATE captures SET party_at = ? WHERE id = ?').bind('2026-12-17T09:50:00.000Z', id).run(); // 10 min ago: cut off
+    await draftParty({ DB: env.DB, AI: ai(JSON.stringify({ [ids[0]]: 'Slow spin-up.' })) }, on, id, () => now);
+    expect(JSON.parse((await row())!.party!)[ids[0]]).toBe('Slow spin-up.');
+  });
+  it('the scheduled check drafts notes that missed theirs, and only those', async () => {
+    await seed('intake rollers were too close so we moved them out a few millimetres');
+    await env.DB.prepare(`UPDATE captures SET party = NULL, party_error = NULL, party_at = NULL, received_at = '2999-01-01 00:00:00' WHERE id = ?`).bind(id).run();
+    const seen: string[] = [];
+    const spy = { run: async (_m: string, input: { messages: { content: string }[] }) => (seen.push(input.messages[1].content), { response: JSON.stringify({ [ids[0]]: 'Rollers too close.' }) }) } as unknown as Ai;
+    expect(await draftMissed({ DB: env.DB, AI: spy }, on, 1)).toBe(1);
+    expect(seen).toEqual(['intake rollers were too close so we moved them out a few millimetres']);
+    expect(JSON.parse((await row())!.party!)[ids[0]]).toBe('Rollers too close.');
+    const off = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: false }, plugins: { ...teamConfig.plugins, summarizer: { type: 'none' } } });
+    expect(await draftMissed({ DB: env.DB, AI: spy }, off)).toBe(0);
   });
   it('skips notes too short to sort', async () => {
     await seed('ok');

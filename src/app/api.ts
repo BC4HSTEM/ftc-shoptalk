@@ -6,6 +6,8 @@ export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 
   joinCodeSet: boolean;
   /** Whisper model for on-device transcription, or null when the team transcribes another way. */
   speechModel: string | null;
+  /** True when the team allows AI PARTY drafts ("Sort into PARTY with AI"). */
+  aiDrafts?: boolean;
 };
 
 const CONFIG_KEY = 'shoptalk.config';
