@@ -65,11 +65,18 @@ export async function draftParty(
         { role: 'system', content: draftPrompt(steps) },
         { role: 'user', content: source },
       ],
-      max_tokens: 1500,
+      // gpt-oss reasons before it answers, and the reasoning counts against this budget: 1,500 left long notes
+      // with no answer at all. A five-step entry needs ~500 tokens; the rest is room to think.
+      max_tokens: 4096,
       temperature: 0.2,
     } as never);
-    const draft = parseDraft(answerText(r), steps);
-    if (!draft) return void (await save(null, null, 'The AI answer was not a usable entry.'));
+    const answer = answerText(r);
+    const draft = parseDraft(answer, steps);
+    if (!draft) {
+      // Say what came back (never the text itself), so a mentor can tell "cut off" from "off topic".
+      const why = !answer.trim() ? 'it was empty (the model ran out of room while thinking)' : `it had ${answer.length} characters but no usable JSON`;
+      return void (await save(null, null, `The AI answer was not a usable entry: ${why}. Try "Sort into PARTY" again or write it by hand.`));
+    }
     await save(JSON.stringify(draft), JSON.stringify(unsupportedNumbers(draft, source)), null);
   } catch (e) {
     await save(null, null, (e instanceof Error ? e.message : String(e)).slice(0, 300));
