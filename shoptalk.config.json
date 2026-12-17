@@ -28,6 +28,7 @@
     { "id": "pusher", "name": "Pusher" },
     { "id": "turret", "name": "Turret" },
     { "id": "leds", "name": "LEDs", "aliases": ["led", "blinkin"] },
+    { "id": "camera", "name": "Camera", "aliases": ["vision", "webcam", "limelight", "apriltag", "apriltags"] },
     { "id": "autonomous", "name": "Autonomous", "aliases": ["auto", "paths", "pedro"] },
     { "id": "software", "name": "Software", "aliases": ["teleop", "docs", "config", "ci", "robot", "sim", "simulation", "lab", "workbench", "dashboards", "game-pieces", "github", "tooling", "teamcode", "build", "mentors", "green", "orange"] },
     { "id": "strategy", "name": "Strategy" }
