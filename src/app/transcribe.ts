@@ -108,7 +108,11 @@ export async function toWhisperSamples(audio: Blob): Promise<Float32Array> {
 
 /** Transcribe one voice note. The first call downloads the model. */
 export async function transcribe(audio: Blob, model: string): Promise<string> {
-  const samples = await toWhisperSamples(audio);
+  return transcribeSamples(await toWhisperSamples(audio), model);
+}
+
+/** Transcribe 16 kHz mono samples (from toWhisperSamples). The samples' buffer is handed to the worker. */
+export function transcribeSamples(samples: Float32Array, model: string): Promise<string> {
   const id = crypto.randomUUID();
   const w = getWorker();
   return new Promise<string>((resolve, reject) => {

@@ -8,6 +8,7 @@ import { AdminRoster } from './screens/AdminRoster';
 import { Capture } from './screens/Capture';
 import { Home } from './screens/Home';
 import { Join } from './screens/Join';
+import { Listen } from './screens/Listen';
 import { MechanismDetails } from './screens/MechanismDetails';
 import { MentorUnlock } from './screens/MentorUnlock';
 import { Measure } from './screens/Measure';
@@ -52,6 +53,7 @@ export function App() {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;
     if (second === 'roster') return <AdminRoster onLocked={() => void refreshMe()} />;
+    if (second === 'listen') return <Listen />;
   }
   return <Home config={config} me={me} />;
 }
