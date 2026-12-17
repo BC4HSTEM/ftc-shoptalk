@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { MODEL_PROXY, upstreamFor } from '../shared/modelproxy';
-import { draftParty, summarizerOn } from './partydraft';
+import { draftMissed, draftParty, summarizerOn } from './partydraft';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
@@ -282,6 +282,7 @@ app.get('/api/config', (c) =>
     transcriber: config.plugins.transcriber.type,
     speechModel: config.plugins.transcriber.type === 'browser-whisper' ? config.plugins.transcriber.model : null,
     photoStorage: Boolean(c.env.MEDIA),
+    aiDrafts: Boolean(summarizerOn(config, c.env)),
   }),
 );
 
@@ -307,8 +308,7 @@ app.post('/api/captures', async (c) => {
     .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count)
     .run();
 
-  // A typed note can be drafted now; a voice note is drafted when its words arrive (PUT .../transcript).
-  if (meta.changes > 0 && r.note) draftLater(c, r.id);
+  // The phone then asks for the PARTY draft (POST .../draft): a typed note now, a voice note once its words arrive.
   return c.json({ ok: true, id: r.id, created: meta.changes > 0, sessionDate: r.session_date, photoStorage: Boolean(c.env.MEDIA) });
 });
 
@@ -326,7 +326,6 @@ app.put('/api/captures/:id/transcript', async (c) => {
     .bind(text, c.req.param('id'))
     .run();
   if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture. Send the capture first.' });
-  draftLater(c, c.req.param('id'));
   return c.json({ ok: true });
 });
 
@@ -362,21 +361,35 @@ app.put('/api/captures/:id/party', async (c) => {
   return c.json({ ok: true, party: { steps: clean, flags: [], checkedBy: person.name, checkedAt: at } });
 });
 
-/** Draft a capture's PARTY entry after the response is sent (only when the summarizer is on). */
-function draftLater(c: C, id: string) {
-  if (!summarizerOn(config, c.env)) return;
-  const job = draftParty(c.env, config, id);
-  try {
-    c.executionCtx.waitUntil(job);
-  } catch {
-    void job; // no execution context (tests): let it run
-  }
+/** The PARTY draft of a capture, for the notebook. */
+async function partyOf(c: C, id: string) {
+  const r = await c.env.DB.prepare('SELECT party, party_flags, party_model, party_error, party_checked_by FROM captures WHERE id = ?')
+    .bind(id)
+    .first<Record<string, string | null>>();
+  if (!r) return null;
+  const party = r.party
+    ? { steps: JSON.parse(r.party), flags: JSON.parse(r.party_flags ?? '[]'), model: r.party_model ?? '', checkedBy: r.party_checked_by }
+    : null;
+  return { party, error: r.party_error };
 }
+
+/**
+ * Anyone signed in: draft this capture's PARTY entry now and wait for it (~10-30 s). The phone calls it after
+ * sending a note's words, and the notebook's "Sort into PARTY" button calls it too. It never replaces a draft
+ * or a checked entry; a note nobody asked about is drafted by the scheduled check instead.
+ */
+app.post('/api/captures/:id/draft', async (c) => {
+  if (!summarizerOn(config, c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
+  await draftParty(c.env, config, c.req.param('id'));
+  const r = await partyOf(c, c.req.param('id'));
+  if (!r) return fail(c, { status: 404, error: 'Unknown capture.' });
+  return c.json({ ok: !r.error, ...r });
+});
 
 /** Mentors: draft (or redraft) a capture's PARTY entry now, and wait for it. */
 app.post('/api/admin/captures/:id/party', async (c) => {
   if (!summarizerOn(config, c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
-  await draftParty(c.env, config, c.req.param('id'));
+  await draftParty(c.env, config, c.req.param('id'), undefined, { force: true });
   const r = await c.env.DB.prepare('SELECT party, party_flags, party_error FROM captures WHERE id = ?').bind(c.req.param('id')).first<Record<string, string | null>>();
   if (!r) return fail(c, { status: 404, error: 'Unknown capture.' });
   return c.json({ ok: !r.party_error, party: r.party ? JSON.parse(r.party) : null, flags: JSON.parse(r.party_flags ?? '[]'), error: r.party_error });
@@ -765,8 +778,11 @@ app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, con
 
 export default {
   fetch: app.fetch,
-  // Hourly: Game Watch. (The nightly session digest joins it in milestone 6.)
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(checkGame(env, config).then(() => undefined));
+  // Every 10 minutes: drafts for notes that missed theirs. On the hour: Game Watch too.
+  // Awaited, not waitUntil: a scheduled run may take minutes, waitUntil work is cut off after ~30 s.
+  async scheduled(event: ScheduledController, env: Env) {
+    const jobs: Promise<unknown>[] = [draftMissed(env, config)];
+    if (new Date(event.scheduledTime).getUTCMinutes() < 10) jobs.push(checkGame(env, config));
+    await Promise.allSettled(jobs);
   },
 } satisfies ExportedHandler<Env>;

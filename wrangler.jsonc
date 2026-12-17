@@ -17,7 +17,7 @@
   // Workers AI for the "workers-ai" summarizer plug-in (PARTY drafts). Free daily allowance on every account;
   // only used when shoptalk.config.json allows cloud AI. Remove this line to cut it off at the platform level.
   "ai": { "binding": "AI" },
-  // Nightly digest check: runs hourly and builds the digest at the team's configured local time.
-  "triggers": { "crons": ["0 * * * *"] },
+  // Every 10 minutes: AI drafts for notes that missed theirs; Game Watch runs in the first run of each hour.
+  "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": true }
 }

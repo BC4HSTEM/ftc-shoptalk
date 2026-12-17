@@ -21,7 +21,22 @@ export function summarizerOn(config: ResolvedConfig, env: Env): string | null {
   return s.type === 'workers-ai' && config.privacy.cloudAiAllowed && env.AI ? s.model : null;
 }
 
-export async function draftParty(env: Env, config: ResolvedConfig, captureId: string, now = () => new Date().toISOString()): Promise<void> {
+/** A draft that started this long ago and never saved anything was cut off: it may be tried again. */
+export const STALE_DRAFT_MS = 5 * 60_000;
+
+/**
+ * Draft one capture. Callers await it inside a request or the scheduled check, never in waitUntil:
+ * Cloudflare stops waitUntil work about 30 s after the response, and the model can take that long.
+ * The capture is claimed first (party_at), so two callers never draft the same note at once.
+ * force: a mentor's redraft, which replaces an unchecked AI draft.
+ */
+export async function draftParty(
+  env: Env,
+  config: ResolvedConfig,
+  captureId: string,
+  now = () => new Date().toISOString(),
+  opts: { force?: boolean } = {},
+): Promise<void> {
   const model = summarizerOn(config, env);
   if (!model) return;
   const row = await env.DB.prepare('SELECT note, transcript, party_checked_by FROM captures WHERE id = ?')
@@ -30,6 +45,15 @@ export async function draftParty(env: Env, config: ResolvedConfig, captureId: st
   if (!row || row.party_checked_by) return; // a student's checked entry is never redrafted
   const source = draftSource(row.note, row.transcript);
   if (source.length < 20) return; // too little to sort
+  const started = now();
+  const stale = new Date(Date.parse(started) - STALE_DRAFT_MS).toISOString();
+  const claim = await env.DB.prepare(
+    `UPDATE captures SET party_at = ? WHERE id = ? AND party_checked_by IS NULL
+       AND (? OR (party IS NULL AND (party_at IS NULL OR party_at < ? OR party_error IS NOT NULL)))`,
+  )
+    .bind(started, captureId, opts.force ? 1 : 0, stale)
+    .run();
+  if (!claim.meta.changes) return; // already drafted, or another caller is drafting it right now
   const save = (party: string | null, flags: string | null, error: string | null) =>
     env.DB.prepare('UPDATE captures SET party = ?, party_flags = ?, party_model = ?, party_at = ?, party_error = ? WHERE id = ?')
       .bind(party, flags, model, now(), error, captureId)
@@ -50,4 +74,24 @@ export async function draftParty(env: Env, config: ResolvedConfig, captureId: st
   } catch (e) {
     await save(null, null, (e instanceof Error ? e.message : String(e)).slice(0, 300));
   }
+}
+
+/**
+ * Notes that should have a draft but don't: the phone closed before its draft request finished, or an
+ * older app version never asked. Newest first, a few at a time (each takes up to ~30 s).
+ */
+export async function draftMissed(env: Env, config: ResolvedConfig, limit = 4, now = () => new Date().toISOString()): Promise<number> {
+  if (!summarizerOn(config, env)) return 0;
+  const stale = new Date(Date.parse(now()) - STALE_DRAFT_MS).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM captures
+      WHERE party IS NULL AND party_error IS NULL AND party_checked_by IS NULL
+        AND (party_at IS NULL OR party_at < ?)
+        AND length(coalesce(note, '') || coalesce(transcript, '')) >= 20
+      ORDER BY received_at DESC LIMIT ?`,
+  )
+    .bind(stale, limit)
+    .all<{ id: string }>();
+  for (const r of results) await draftParty(env, config, r.id, now);
+  return results.length;
 }
