@@ -18,6 +18,8 @@ export interface NotebookCapture {
   transcript: string | null;
   hasAudio: boolean;
   photoCount: number;
+  /** Links to the photos, set only for published notes when photo storage is on (the public photo links). */
+  photoUrls?: string[];
   /** When a mentor published it to the team website (null: not published). */
   publishedAt?: string | null;
   /**

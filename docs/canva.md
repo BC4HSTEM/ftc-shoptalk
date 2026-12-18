@@ -22,8 +22,12 @@ Only reviewed entries:
 | PARTY commits | always (GitHub already checked their format) |
 | Measurements | always (numbers, with pass or fail) |
 
-No audio, no join code, no PIN, and no photos: a page says how many photos are in ShopTalk, so you can add
-the ones you want in Canva by hand. Names are roster names, which are first names only.
+Photos of published notes are included as links: the same public links the team website's notebook already
+uses, so the export shares nothing new. A note that isn't published has no photo links, and the photo link
+stops working if a mentor unpublishes the note. Photos need ShopTalk's photo storage (R2); photos kept only
+on a phone are counted but not included.
+
+No audio, no join code and no PIN. Names are roster names, which are first names only.
 
 ## 1. Notebook pages with Bulk Create
 
@@ -42,7 +46,8 @@ for the field build). Its columns become Canva's data fields:
 | `dev_notes`, `build_notes` | code work and hardware work, one bullet each, with who did it |
 | `measurements` | each measurement with its target and pass or fail |
 | `next_steps`, `root_cause` | from PARTY commits |
-| `team_members`, `photos` | first names; how many photos are in ShopTalk |
+| `team_members`, `photos` | first names; how many photos the page has ("6 photos, 2 more in ShopTalk") |
+| `photo_1` … `photo_4` | links to the page's first four photos, oldest first (empty when there are fewer) |
 
 Long text is cut at a word with "…" so it fits a text box: 600 characters for the notes columns, 220 for the
 summaries. The full words stay in ShopTalk and in the Markdown export.
@@ -54,7 +59,9 @@ In Canva:
 2. Lay out one page: a title for `bot` and `mechanism`, the date, five tabs for P A R T Y, boxes for Dev and
    Build, measurements and next steps.
 3. **Apps → Bulk create → Upload data** and choose the CSV.
-4. Right-click each text box → **Connect data** → pick its column.
+4. Right-click each text box → **Connect data** → pick its column. For photos, add up to four image frames and
+   connect them to `photo_1` … `photo_4`. If Canva won't take image links, open a link, save the photo and
+   drag it into the page, or use the notepad below, which already shows the photos.
 5. **Continue → Generate**. Canva makes one page per row in a new design.
 6. Check the pages, then copy the ones you want into the portfolio (select a page, **Copy**, paste it into the
    portfolio). The portfolio itself is never changed by the export.
@@ -66,7 +73,8 @@ stays the same.
 
 The notepad is a printable page on graph paper in the team colours, with PARTY tabs down the side. The tabs
 for the steps worked on that day are lit. There is one sheet per practice day: the day's overview, then each
-robot and mechanism with its PARTY steps, Dev and Build, measurements, root cause and next steps.
+robot and mechanism with its PARTY steps, Dev and Build, measurements, root cause, next steps and photos.
+Let the photos load before you print.
 
 1. Open **Notepad to print as PDF**.
 2. Print, choose **Save as PDF**, paper size **Letter**, margins **None**, and turn on **Background graphics**.
