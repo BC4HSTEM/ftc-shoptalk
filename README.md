@@ -53,6 +53,7 @@ npx wrangler secret put MENTOR_PIN
 - Each phone types the **join code** once and stays joined for 120 days. Ten wrong tries in 10 minutes locks that network out for the rest of the 10 minutes.
 - On each capture, students tap their name from the **roster**. Mentors manage it at **Home → Team roster** after typing the **mentor PIN** (mentor mode lasts 12 hours). Use first names or nicknames only.
 - The roster page also lists joined phones, so a mentor can sign out a lost one.
+- **Personal PINs:** a mentor can let a team member help with some mentor jobs without the mentor PIN. On the roster, tick what their PIN opens (**Website & approvals**: publish notes, approve photos and videos, redo AI drafts; **Canva export**), then **Give a PIN**. The 6-digit PIN is shown once: write it on paper. The student types it at **Notebook → Have a PIN from a mentor?**, and it opens only those areas for 12 hours. Unticking an area, hiding the person or removing the PIN takes effect right away; **New PIN** locks phones that used the old one. The roster, phones and PINs stay mentors-only.
 - To change the join code, set the secret again. Phones that already joined stay joined; sign them out from the roster page if needed.
 
 ### Code commits in the notebook (GitHub)

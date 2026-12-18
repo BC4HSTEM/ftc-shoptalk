@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { monthGrid, monthOf, monthTitle } from '../calendar';
-import { api, errorText, fetchRoster, getAuthor, type Me, type Person, type PublicConfig } from '../api';
+import { api, can, errorText, fetchRoster, getAuthor, type Me, type Person, type PublicConfig } from '../api';
 import { describeMeasurement, verdict } from '../../shared/measurements';
 import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
@@ -11,7 +11,7 @@ const SECTION_LABELS: Record<string, string> = { problem: 'Problem', did: 'Did',
 
 type Party = NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['party']>;
 
-/** True on a phone in mentor mode: shows the "Publish to website" buttons. */
+/** True on a phone that may use the website area (mentor mode, or a personal PIN): shows publish and approve buttons. */
 const MentorMode = createContext(false);
 
 /**
@@ -241,7 +241,7 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
   }, [season]);
 
   return (
-    <MentorMode.Provider value={me.role === 'mentor'}>
+    <MentorMode.Provider value={can(me, 'website')}>
     <main className="notebook">
       <button className="link" onClick={() => navigate('/')}>‹ Home</button>
       <p className="kicker">{config.team.name}</p>
@@ -273,7 +273,7 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
           <a href={`/api/export/notebook.md?season=${season}`} download>Markdown (Docs, Canva)</a>
           {' · '}
           <a href={`/api/export/notebook.csv?season=${season}`} download>CSV (Sheets)</a>
-          {me.role === 'mentor' && (
+          {can(me, 'canva') && (
             <>
               <br />
               For Canva (published notes only):{' '}
@@ -282,6 +282,12 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
               <a href={`/api/admin/export/notepad.html?season=${season}`} target="_blank" rel="noopener">Notepad to print as PDF</a>
             </>
           )}
+        </p>
+      )}
+      {me.role !== 'mentor' && !(me.areas?.length > 0) && (
+        <p className="hint small">
+          Publishing and Canva are for mentors.{' '}
+          <button className="link" onClick={() => navigate('/unlock')}>Have a PIN from a mentor?</button>
         </p>
       )}
       {error && <p className="error">{error}</p>}

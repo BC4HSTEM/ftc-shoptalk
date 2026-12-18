@@ -1,7 +1,7 @@
 # The notebook in Canva
 
 ShopTalk can hand the documentation notebook to Canva in two ways. Both are for mentors (unlock with the
-mentor PIN), and both leave the team's engineering portfolio alone: you build pages in a **separate** Canva
+mentor PIN), or a team member whose personal PIN opens **Canva export**, and both leave the team's engineering portfolio alone: you build pages in a **separate** Canva
 design, then copy the pages you want into the portfolio yourself.
 
 Open **Home → Notebook**, pick the season, and use the line under **Export**:

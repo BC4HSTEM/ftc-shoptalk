@@ -116,6 +116,11 @@ textarea { margin-top: 12px; }
 .roster .hidden-person { opacity: 0.55; }
 .roster button.link { font-size: 0.85rem; padding: 4px 0; }
 .roster li { gap: 10px; }
+.roster .pin-areas { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 0.85rem; color: #c5cede; }
+.roster .pin-areas label { display: flex; gap: 6px; align-items: center; }
+.roster .pin-areas input[type=checkbox] { width: auto; min-width: 0; margin: 0; padding: 0; flex: none; }
+.pin-shown { background: #1b2740; border: 2px solid #3ddc97; border-radius: 10px; padding: 10px 14px; margin: 12px 0; }
+.pin-shown .pin { font-size: 1.6rem; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
 
 /* Voice-to-text (milestone 4) */
 .voice-banner { background: #1b2740; border: 1px solid #4cc9f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 6px; }

@@ -6,7 +6,8 @@ import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
 import { isSessionDate, parseCapture, sessionDate } from '../shared/capture';
 import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '../shared/roster';
-import { join, lockMentor, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
+import { join, lockMentor, newPin, personPinHash, sameSecret, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
+import { areaForAdminPath, cleanAreas } from '../shared/access';
 import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../shared/commits';
 import { resolveRobotId } from '../shared/robots';
@@ -66,7 +67,15 @@ async function readJson(c: C): Promise<Record<string, unknown> | null> {
 /** Who this phone is. Never fails, so the app can decide whether to show the join screen. */
 app.get('/api/me', async (c) => {
   const who = await whoIs(store(c), token(c));
-  return c.json({ ok: true, joined: Boolean(who), role: who?.role ?? null, mentorUntil: who?.mentorUntil ?? null });
+  return c.json({
+    ok: true,
+    joined: Boolean(who),
+    role: who?.role ?? null,
+    mentorUntil: who?.mentorUntil ?? null,
+    areas: who?.areas ?? [],
+    accessUntil: who?.accessUntil ?? null,
+    accessName: who?.accessName ?? null,
+  });
 });
 
 /** Join code → session cookie for this phone. */
@@ -190,7 +199,9 @@ app.use('/api/*', async (c, next) => {
   if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
   c.set('who', who);
   if (c.req.path.startsWith('/api/admin/') && who.role !== 'mentor') {
-    return fail(c, { status: 403, error: 'Mentors only. Unlock with the mentor PIN.' });
+    // A personal PIN opens only the areas a mentor gave that person (src/shared/access.ts).
+    const area = areaForAdminPath(c.req.path);
+    if (!area || !who.areas.includes(area)) return fail(c, { status: 403, error: 'Mentors only. Unlock with the mentor PIN, or your own PIN if a mentor gave you one.' });
   }
   return next();
 });
@@ -205,7 +216,7 @@ app.post('/api/signout', async (c) => {
 app.post('/api/mentor', async (c) => {
   const body = await readJson(c);
   const r = await unlockMentor(store(c), { token: token(c), typed: body?.pin, mentorPin: secret(c, joinCodePlugin?.mentorPinSecret), ip: ip(c) });
-  return r.ok ? c.json({ ok: true, role: 'mentor', mentorUntil: r.mentorUntil }) : fail(c, r);
+  return r.ok ? c.json({ ok: true, role: r.mentorUntil ? 'mentor' : 'member', mentorUntil: r.mentorUntil, accessUntil: r.accessUntil }) : fail(c, r);
 });
 app.delete('/api/mentor', async (c) => {
   await lockMentor(store(c), token(c));
@@ -214,6 +225,9 @@ app.delete('/api/mentor', async (c) => {
 
 const ROSTER_COLS = "id, name, role, active = 1 AS active";
 const toPerson = (r: Record<string, unknown>): RosterPerson => ({ id: Number(r.id), name: String(r.name), role: r.role as RosterPerson['role'], active: Boolean(r.active) });
+/** Mentors also see who has a personal PIN and which areas it opens (never the PIN: only its hash is stored). */
+const ADMIN_ROSTER_COLS = `${ROSTER_COLS}, pin_hash IS NOT NULL AS hasPin, areas`;
+const toAdminPerson = (r: Record<string, unknown>) => ({ ...toPerson(r), hasPin: Boolean(r.hasPin), areas: cleanAreas(r.areas) });
 
 /** Names to pick from on the capture screen: active people only. */
 app.get('/api/roster', async (c) => {
@@ -224,8 +238,8 @@ app.get('/api/roster', async (c) => {
 // ---------------------------------------------------------------- mentors only (/api/admin/*)
 
 app.get('/api/admin/roster', async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT ${ROSTER_COLS} FROM roster ORDER BY active DESC, name COLLATE NOCASE`).all();
-  return c.json({ ok: true, people: results.map(toPerson) });
+  const { results } = await c.env.DB.prepare(`SELECT ${ADMIN_ROSTER_COLS} FROM roster ORDER BY active DESC, name COLLATE NOCASE`).all();
+  return c.json({ ok: true, people: results.map(toAdminPerson) });
 });
 
 app.post('/api/admin/roster', async (c) => {
@@ -246,23 +260,61 @@ app.patch('/api/admin/roster/:id', async (c) => {
   const p = parsed.data;
   try {
     const row = await c.env.DB.prepare(
-      `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active) WHERE id = ? RETURNING ${ROSTER_COLS}`,
+      `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active), areas = COALESCE(?, areas)
+       WHERE id = ? RETURNING ${ADMIN_ROSTER_COLS}`,
     )
-      .bind(p.name ?? null, p.role ?? null, p.active === undefined ? null : p.active ? 1 : 0, id)
+      .bind(p.name ?? null, p.role ?? null, p.active === undefined ? null : p.active ? 1 : 0, p.areas ? JSON.stringify(cleanAreas(p.areas)) : null, id)
       .first();
     if (!row) return fail(c, { status: 404, error: 'No one with that id on the roster.' });
-    return c.json({ ok: true, person: toPerson(row) });
+    return c.json({ ok: true, person: toAdminPerson(row) });
   } catch (e) {
     if (String(e).includes('UNIQUE')) return fail(c, { status: 409, error: `"${p.name}" is already on the roster.` });
     throw e;
   }
 });
 
+/**
+ * Mentors: a new personal PIN for someone on the roster. It is shown this once (write it on paper); only its hash is
+ * kept. Phones unlocked with their old PIN are locked again.
+ */
+app.post('/api/admin/roster/:id/pin', async (c) => {
+  const id = Number(c.req.param('id'));
+  const person = await c.env.DB.prepare('SELECT id FROM roster WHERE id = ?').bind(id).first();
+  if (!person) return fail(c, { status: 404, error: 'No one with that id on the roster.' });
+  const mentorPin = secret(c, joinCodePlugin?.mentorPinSecret);
+  const { results: others } = await c.env.DB.prepare('SELECT id, pin_hash AS pinHash FROM roster WHERE pin_hash IS NOT NULL AND id <> ?')
+    .bind(id)
+    .all<{ id: number; pinHash: string }>();
+  // A PIN that is the mentor PIN or someone else's would open the wrong things: draw again.
+  let pin = newPin();
+  for (let tries = 0; ; tries++) {
+    const clash = (mentorPin && (await sameSecret(pin, mentorPin))) || (await Promise.all(others.map(async (o) => (await personPinHash(o.id, pin)) === o.pinHash))).some(Boolean);
+    if (!clash) break;
+    if (tries > 20) return fail(c, { status: 503, error: 'Could not draw a new PIN. Try again.' });
+    pin = newPin();
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE roster SET pin_hash = ? WHERE id = ?').bind(await personPinHash(id, pin), id),
+    c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
+  ]);
+  return c.json({ ok: true, pin });
+});
+/** Mentors: remove someone's personal PIN. Phones unlocked with it are locked right away. */
+app.delete('/api/admin/roster/:id/pin', async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE roster SET pin_hash = NULL WHERE id = ?').bind(id),
+    c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
+  ]);
+  return c.json({ ok: true });
+});
+
 /** Joined phones, so a mentor can sign out a lost or shared phone. The id is the stored hash, not the cookie. */
 app.get('/api/admin/sessions', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT token_hash AS id, label, created_at AS createdAt, last_seen AS lastSeen, expires_at AS expiresAt, mentor_until AS mentorUntil
-       FROM sessions ORDER BY last_seen DESC`,
+    `SELECT s.token_hash AS id, s.label, s.created_at AS createdAt, s.last_seen AS lastSeen, s.expires_at AS expiresAt,
+            s.mentor_until AS mentorUntil, s.access_until AS accessUntil, r.name AS accessName
+       FROM sessions s LEFT JOIN roster r ON r.id = s.access_person ORDER BY s.last_seen DESC`,
   ).all();
   const mine = await sha256(token(c) ?? '');
   return c.json({ ok: true, sessions: results.map((r) => ({ ...r, current: r.id === mine })) });

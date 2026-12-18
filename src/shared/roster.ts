@@ -3,6 +3,7 @@
  * First names or nicknames only. Students are minors, so no surnames, emails or phone numbers.
  */
 import { z } from 'zod';
+import { AREAS } from './access';
 
 export const ROLES = ['student', 'mentor'] as const;
 export type Role = (typeof ROLES)[number];
@@ -24,8 +25,8 @@ const name = z
 
 export const NewPersonSchema = z.object({ name, role: z.enum(ROLES).default('student') });
 export const PersonPatchSchema = z
-  .object({ name, role: z.enum(ROLES), active: z.boolean() })
+  .object({ name, role: z.enum(ROLES), active: z.boolean(), areas: z.array(z.enum(AREAS)) })
   .partial()
-  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active');
+  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active, areas');
 
 export const issues = (e: z.ZodError) => e.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message));

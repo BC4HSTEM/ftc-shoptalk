@@ -6,11 +6,14 @@ import {
   endSession,
   errorText,
   lockMentor,
+  newPersonPin,
+  removePersonPin,
   updatePerson,
   type AdminPerson,
   type PhoneSession,
 } from '../api';
 import type { Role } from '../../shared/roster';
+import { AREA_HINTS, AREA_LABELS, AREAS, type Area } from '../../shared/access';
 import { navigate } from '../router';
 
 /** Mentors: who can be picked on the capture screen, and which phones have joined. */
@@ -20,6 +23,8 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('student');
   const [error, setError] = useState<string | null>(null);
+  /** A PIN just drawn, shown once: { name, pin }. */
+  const [shown, setShown] = useState<{ name: string; pin: string } | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -45,6 +50,16 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
   async function add() {
     await run(() => addPerson(name, role));
     setName('');
+  }
+
+  function toggleArea(p: AdminPerson, a: Area) {
+    const areas = p.areas.includes(a) ? p.areas.filter((x) => x !== a) : [...p.areas, a];
+    void run(() => updatePerson(p.id, { areas }));
+  }
+
+  function givePin(p: AdminPerson) {
+    if (p.hasPin && !confirm(`Give ${p.name} a new PIN? Their old PIN stops working, and phones unlocked with it lock.`)) return;
+    void run(async () => setShown({ name: p.name, pin: await newPersonPin(p.id) }));
   }
 
   function rename(p: AdminPerson) {
@@ -73,6 +88,19 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
         <button type="submit" disabled={!name.trim()}>Add</button>
       </form>
       {error && <p className="error">{error}</p>}
+      <p className="note">
+        A team member can help with some mentor jobs: tick what their PIN opens, then give them a PIN. It opens only those
+        areas, for 12 hours each time they type it. The roster, phones and PINs stay with mentors.
+      </p>
+      {shown && (
+        <div className="pin-shown" role="status">
+          <p>
+            <strong>{shown.name}'s PIN: <span className="pin">{shown.pin}</span></strong>
+          </p>
+          <p className="hint small">Write it on paper and hand it to {shown.name}. It isn't shown again; don't text or post it.</p>
+          <button className="secondary" onClick={() => setShown(null)}>Done</button>
+        </div>
+      )}
 
       <ul className="roster">
         {people.map((p) => (
@@ -89,6 +117,20 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
             <button className="link" onClick={() => void run(() => updatePerson(p.id, { active: !p.active }))}>
               {p.active ? 'Hide' : 'Show'}
             </button>
+            {p.role === 'student' && p.active && (
+              <div className="pin-areas">
+                {AREAS.map((a) => (
+                  <label key={a} title={AREA_HINTS[a]}>
+                    <input type="checkbox" checked={p.areas.includes(a)} onChange={() => toggleArea(p, a)} /> {AREA_LABELS[a]}
+                  </label>
+                ))}
+                <button className="link" onClick={() => givePin(p)}>{p.hasPin ? 'New PIN' : 'Give a PIN'}</button>
+                {p.hasPin && (
+                  <button className="link" onClick={() => void run(() => removePersonPin(p.id))}>Remove PIN</button>
+                )}
+                {p.hasPin && !p.areas.length && <small>PIN opens nothing until an area is ticked</small>}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -102,6 +144,7 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
               {describeBrowser(s.label)}
               {s.current && <small> · this phone</small>}
               {s.mentorUntil && new Date(s.mentorUntil) > new Date() && <small> · mentor mode</small>}
+              {s.accessName && s.accessUntil && new Date(s.accessUntil) > new Date() && <small> · {s.accessName}'s PIN</small>}
               <small className="when"> · last used {new Date(s.lastSeen + (s.lastSeen.endsWith('Z') ? '' : 'Z')).toLocaleString()}</small>
             </span>
             {!s.current && (
