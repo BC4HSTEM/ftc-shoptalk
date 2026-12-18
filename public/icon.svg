@@ -1,13 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <title>ShopTalk: the Partytime carrot at work</title>
+  <defs>
+    <!-- One outline drawing, drawn twice: a light "sticker" edge, then the dark ink line, like the team mascot. -->
+    <g id="shape">
+      <!-- leaves -->
+      <path d="M232 170 C200 120 160 98 128 96 C150 120 176 150 214 182 Z" fill="#4DB583"/>
+      <path d="M244 166 C228 112 206 70 176 46 C184 90 200 132 230 176 Z" fill="#4DB583"/>
+      <path d="M258 164 C258 110 264 66 282 34 C296 76 286 124 272 170 Z" fill="#4DB583"/>
+      <path d="M272 168 C298 120 330 88 366 74 C352 112 324 146 286 178 Z" fill="#4DB583"/>
+      <path d="M284 176 C320 150 360 140 392 146 C366 166 332 180 294 190 Z" fill="#4DB583"/>
+      <!-- legs -->
+      <path d="M226 388 L214 452 L188 458 L190 470 L230 466 L244 396 Z" fill="#F9A773"/>
+      <path d="M270 392 L272 452 L298 460 L296 472 L256 466 L254 396 Z" fill="#F9A773"/>
+      <!-- waving arm (left) -->
+      <path d="M186 238 C160 228 140 210 126 186 L112 178 L110 160 L122 166 L120 148 L134 156 L140 146 L148 170 C160 192 176 206 196 214 Z" fill="#F9A773"/>
+      <!-- working arm (right), holding the wrench -->
+      <path d="M318 236 C340 244 360 250 382 250 L384 268 C360 270 336 264 312 256 Z" fill="#F9A773"/>
+      <!-- wrench -->
+      <path d="M392 222 L410 300 C422 304 430 316 428 330 L414 326 L404 340 L418 348 C404 356 388 350 380 338 C372 326 374 312 384 304 L366 226 C356 220 350 208 352 196 L366 200 L376 186 L362 178 C374 172 390 176 398 188 C404 198 402 212 392 222 Z" fill="#CFD6E4"/>
+      <!-- hand over the wrench -->
+      <path d="M372 244 C380 236 396 236 404 244 C410 252 408 266 398 272 C388 278 374 274 370 264 Z" fill="#F9A773"/>
+      <!-- carrot body -->
+      <path d="M178 176 C210 156 296 152 334 172 C344 228 330 300 300 360 C284 392 268 418 252 444 C238 412 224 380 210 344 C190 292 176 232 178 176 Z" fill="#F9A773"/>
+    </g>
+  </defs>
   <rect width="512" height="512" rx="96" fill="#111a2e"/>
-  <!-- five step tiles: P A R T Y colors -->
-  <rect x="56"  y="392" width="72" height="72" rx="12" fill="#ff8a3d"/>
-  <rect x="140" y="392" width="72" height="72" rx="12" fill="#3ddc97"/>
-  <rect x="224" y="392" width="72" height="72" rx="12" fill="#ffd23f"/>
-  <rect x="308" y="392" width="72" height="72" rx="12" fill="#4cc9f0"/>
-  <rect x="392" y="392" width="72" height="72" rx="12" fill="#f05bb5"/>
-  <!-- microphone -->
-  <rect x="196" y="64" width="120" height="208" rx="60" fill="#e6ecf7"/>
-  <path d="M152 200 v16 a104 104 0 0 0 208 0 v-16" fill="none" stroke="#e6ecf7" stroke-width="24" stroke-linecap="round"/>
-  <line x1="256" y1="320" x2="256" y2="364" stroke="#e6ecf7" stroke-width="24" stroke-linecap="round"/>
+  <use xlink:href="#shape" href="#shape" stroke="#FBF6EC" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/>
+  <use xlink:href="#shape" href="#shape" stroke="#373435" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- carrot ridges -->
+  <g fill="none" stroke="#373435" stroke-width="7" stroke-linecap="round">
+    <path d="M196 196 C206 200 218 200 228 196"/>
+    <path d="M300 196 C310 200 320 198 326 192"/>
+    <path d="M188 268 C200 274 214 274 224 268"/>
+    <path d="M290 288 C302 292 312 290 320 284"/>
+    <path d="M214 326 C226 332 238 332 248 326"/>
+    <path d="M270 354 C280 358 290 356 296 350"/>
+    <path d="M236 394 C244 398 254 398 262 394"/>
+  </g>
+  <!-- face -->
+  <ellipse cx="232" cy="228" rx="17" ry="21" fill="#FEFEFE" stroke="#373435" stroke-width="6"/>
+  <ellipse cx="278" cy="226" rx="17" ry="21" fill="#FEFEFE" stroke="#373435" stroke-width="6"/>
+  <circle cx="237" cy="233" r="7" fill="#373435"/>
+  <circle cx="283" cy="231" r="7" fill="#373435"/>
+  <path d="M236 262 C246 286 270 286 280 260 C266 266 250 266 236 262 Z" fill="#373435" stroke="#373435" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M248 274 C254 280 264 280 270 272" fill="none" stroke="#E5675B" stroke-width="6" stroke-linecap="round"/>
 </svg>
