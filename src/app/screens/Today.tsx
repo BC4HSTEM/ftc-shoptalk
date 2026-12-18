@@ -26,7 +26,7 @@ export function Today({ config }: { config: PublicConfig }) {
         if (!mine.length) return null;
         return (
           <section key={robot.id}>
-            <h2 style={{ color: robot.color }}>{robot.name}</h2>
+            {robot.mirrors ? <h3 className="mentor-heading">{robot.name} · mentor code</h3> : <h2 style={{ color: robot.color }}>{robot.name}</h2>}
             <ul className="today">
               {mine.map((r) => {
                 const step = config.process.steps.find((s) => s.id === r.stepId);

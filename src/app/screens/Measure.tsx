@@ -3,6 +3,8 @@ import { api, errorText, getAuthor, type Person, type PublicConfig } from '../ap
 import { NamePicker } from '../components/NamePicker';
 import { describeMeasurement, UNITS, verdict } from '../../shared/measurements';
 import { navigate } from '../router';
+import { RobotOptions } from '../components/RobotOptions';
+import { teamRobots } from '../../shared/robots';
 
 type Row = {
   id: string;
@@ -32,7 +34,7 @@ const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
 export function Measure({ config, robotId, subsystemId }: { config: PublicConfig; robotId?: string; subsystemId?: string }) {
   const [author, setAuthor] = useState<Person | null>(getAuthor);
   const [kind, setKind] = useState<'mechanism' | 'field'>(robotId === 'field' ? 'field' : 'mechanism');
-  const [robot, setRobot] = useState(robotId && robotId !== 'field' ? robotId : config.robots[0].id);
+  const [robot, setRobot] = useState(robotId && robotId !== 'field' ? robotId : teamRobots(config.robots)[0].id);
   const [sub, setSub] = useState(subsystemId ?? '');
   const [element, setElement] = useState('');
   const [what, setWhat] = useState('');
@@ -119,7 +121,7 @@ export function Measure({ config, robotId, subsystemId }: { config: PublicConfig
             <label>
               Robot
               <select value={robot} onChange={(e) => setRobot(e.target.value)}>
-                {config.robots.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                <RobotOptions robots={config.robots} />
               </select>
             </label>
             <label>

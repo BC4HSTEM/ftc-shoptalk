@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { PublicConfig } from '../api';
 import { navigate } from '../router';
+import { RobotOptions } from '../components/RobotOptions';
 import { qrLabels, type QrLabel } from '../qrlabels';
 
 type Label = QrLabel & { svg?: string };
@@ -27,7 +28,7 @@ export function AdminQr({ config }: { config: PublicConfig }) {
           <select value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="all">Everything</option>
             <option value="stations">Shop stations only</option>
-            {config.robots.map((r) => <option key={r.id} value={r.id}>{r.name} only</option>)}
+            <RobotOptions robots={config.robots} suffix=" only" />
           </select>
         </label>{' '}
         <button onClick={() => print()}>Print {labels.length} labels</button>

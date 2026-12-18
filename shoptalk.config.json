@@ -15,10 +15,10 @@
   },
   "process": "party",
   "robots": [
-    { "id": "mentors-green", "name": "Mentor Green Bot", "color": "#2f9e6f", "aliases": ["mentors"] },
-    { "id": "mentors-orange", "name": "Mentor Orange Bot", "color": "#c96a2b" },
     { "id": "orange", "name": "Orange Bot", "color": "#ff8a3d" },
-    { "id": "green", "name": "Green Bot", "color": "#3ddc97" }
+    { "id": "green", "name": "Green Bot", "color": "#3ddc97" },
+    { "id": "mentors-green", "name": "Mentor Green Bot", "color": "#2f9e6f", "aliases": ["mentors"], "mirrors": "green" },
+    { "id": "mentors-orange", "name": "Mentor Orange Bot", "color": "#c96a2b", "mirrors": "orange" }
   ],
   "subsystems": [
     { "id": "drivetrain", "name": "Drivetrain", "aliases": ["drive"] },
