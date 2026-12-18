@@ -1,6 +1,6 @@
 /**
  * Summarizer plug-in: drafts a design-process entry for a capture with Cloudflare Workers AI.
- * Only the capture's words are sent (typed note and voice-note text): never audio, photos or the author.
+ * Only the capture's words are sent (typed note and voice-note text): never audio, photos, videos or the author.
  * It runs after the response is sent, never throws, and records any error on the capture.
  */
 import type { ResolvedConfig } from '../shared/config/schema';

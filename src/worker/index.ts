@@ -33,6 +33,11 @@ export interface Env {
 const config = loadConfig(rawConfig);
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** A short video (30 s at about 2.5 Mbps is ~10 MB); phones' own camera files can be larger. */
+const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+const VIDEO_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+type MediaKind = 'photo' | 'video';
+const isKind = (k: string): k is MediaKind => k === 'photo' || k === 'video';
 
 const joinCodePlugin = config.plugins.auth.find((a) => a.type === 'join-code');
 
@@ -303,10 +308,10 @@ app.post('/api/captures', async (c) => {
   if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster (that person is not on it, or was removed)'] }, 400);
   const { meta } = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO captures
-       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, video_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count)
+    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count, r.video_count)
     .run();
 
   // The phone then asks for the PARTY draft (POST .../draft): a typed note now, a voice note once its words arrive.
@@ -409,32 +414,69 @@ app.put('/api/admin/captures/:id/publish', async (c) => {
   return c.json({ ok: true, publishedAt: at });
 });
 
-/** Upload photo n (0-based) of a capture. Needs the optional R2 binding MEDIA. */
-app.put('/api/captures/:id/photos/:n', async (c) => {
+/**
+ * Upload photo or video n (0-based) of a capture. Needs the optional R2 binding MEDIA. Each item waits for a
+ * mentor's approval before it can be public; sending it again replaces the file and keeps the approval.
+ */
+app.put('/api/captures/:id/:kind{(photos|videos)}/:n', async (c) => {
   if (!c.env.MEDIA) {
     return c.json(
-      { ok: false, error: 'Photo storage is not set up on this server (no R2 bucket bound as MEDIA). Photos stay on the phone.' },
+      { ok: false, error: 'Photo storage is not set up on this server (no R2 bucket bound as MEDIA). Photos and videos stay on the phone.' },
       501,
     );
   }
   const id = c.req.param('id');
+  const kind: MediaKind = c.req.param('kind') === 'videos' ? 'video' : 'photo';
   const n = Number(c.req.param('n'));
-  const row = await c.env.DB.prepare('SELECT photo_count FROM captures WHERE id = ?').bind(id).first<{ photo_count: number }>();
+  const row = await c.env.DB.prepare('SELECT photo_count, video_count FROM captures WHERE id = ?').bind(id).first<{ photo_count: number; video_count: number }>();
   if (!row) return c.json({ ok: false, error: 'Unknown capture. Send the capture first.' }, 404);
-  if (!Number.isInteger(n) || n < 0 || n >= row.photo_count) return c.json({ ok: false, error: 'Bad photo number' }, 400);
+  const count = kind === 'video' ? row.video_count : row.photo_count;
+  if (!Number.isInteger(n) || n < 0 || n >= count) return c.json({ ok: false, error: `Bad ${kind} number` }, 400);
 
-  const type = c.req.header('content-type') ?? '';
-  if (!type.startsWith('image/')) return c.json({ ok: false, error: 'Send an image' }, 415);
+  const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  let key: string;
+  if (kind === 'photo') {
+    if (!type.startsWith('image/')) return c.json({ ok: false, error: 'Send an image' }, 415);
+    key = `captures/${id}/${n}.jpg`;
+  } else {
+    if (!VIDEO_TYPES[type]) return c.json({ ok: false, error: 'Send an MP4, WebM or QuickTime video' }, 415);
+    key = `captures/${id}/v${n}.${VIDEO_TYPES[type]}`;
+  }
+  const max = kind === 'video' ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES;
+  const declared = Number(c.req.header('content-length') ?? 0);
+  if (declared > max) return c.json({ ok: false, error: `${kind === 'video' ? 'Video' : 'Photo'} too large (max ${max / 1024 / 1024} MB)` }, 413);
   const bytes = await c.req.arrayBuffer();
-  if (bytes.byteLength > MAX_PHOTO_BYTES) return c.json({ ok: false, error: 'Photo too large (max 5 MB)' }, 413);
+  if (bytes.byteLength > max) return c.json({ ok: false, error: `${kind === 'video' ? 'Video' : 'Photo'} too large (max ${max / 1024 / 1024} MB)` }, 413);
 
-  const key = `captures/${id}/${n}.jpg`;
   await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: type } });
-  // Record the key once, even if the upload is retried.
-  await c.env.DB.prepare(`UPDATE captures SET media = json_insert(media, '$[#]', ?) WHERE id = ? AND instr(media, ?) = 0`)
-    .bind(key, id, `"${key}"`)
+  await c.env.DB.prepare(
+    `INSERT INTO capture_media (capture_id, kind, n, key, content_type, bytes) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (capture_id, kind, n) DO UPDATE SET key = excluded.key, content_type = excluded.content_type, bytes = excluded.bytes`,
+  )
+    .bind(id, kind, n, key, type, bytes.byteLength)
     .run();
   return c.json({ ok: true, key });
+});
+
+/** A photo or video for the team (joined phones), approved or not. */
+app.get('/api/media/:id/:kind/:n', async (c) => {
+  const kind = c.req.param('kind');
+  if (!isKind(kind)) return fail(c, { status: 404, error: 'Not found.' });
+  return serveMedia(c, c.req.param('id'), kind, Number(c.req.param('n')), false);
+});
+
+/** Mentors: approve one photo or video ({ approved: true }) or hide it again ({ approved: false }). */
+app.patch('/api/admin/media/:id/:kind/:n', async (c) => {
+  const body = await readJson(c);
+  if (typeof body?.approved !== 'boolean') return fail(c, { status: 400, error: 'Send { approved: true } or { approved: false }.' });
+  const kind = c.req.param('kind');
+  if (!isKind(kind)) return fail(c, { status: 404, error: 'Not found.' });
+  const at = body.approved ? new Date().toISOString() : null;
+  const { meta } = await c.env.DB.prepare('UPDATE capture_media SET approved_at = ?, approved_by = ? WHERE capture_id = ? AND kind = ? AND n = ?')
+    .bind(at, at ? 'mentor' : null, c.req.param('id'), kind, Number(c.req.param('n')))
+    .run();
+  if (!meta.changes) return fail(c, { status: 404, error: 'No such photo or video.' });
+  return c.json({ ok: true, approvedAt: at });
 });
 
 /** PARTY commits for one practice day (defaults to today in the team time zone). */
@@ -531,23 +573,12 @@ async function loadNotebook(c: C, q: NotebookQuery) {
   return buildNotebook(await loadEntries(c, q), config);
 }
 
-/**
- * The public links to a note's stored photos: the same links the team website's notebook uses, so only
- * published notes get them (the photo route refuses anything unpublished). None without photo storage.
- */
-function photoLinks(c: C, r: Record<string, string | number | null>): string[] {
-  if (!c.env.MEDIA || !r.published_at) return [];
-  const base = new URL(c.req.url).origin;
-  const media = JSON.parse(String(r.media ?? '[]')) as string[];
-  return media.map((_, n) => `${base}/api/public/photos/${r.id}/${n}`);
-}
-
 /** Every notebook entry of a season (or a date range inside it), ungrouped. */
 async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<NotebookEntry[]> {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
-              media, party, party_flags, party_model, party_checked_by, published_at
+              video_count, party, party_flags, party_model, party_checked_by, published_at
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(season, from, to)
@@ -565,6 +596,8 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
       .bind(season, from, to)
       .all<Record<string, string | number | null>>(),
   ]);
+  const media = await mediaFor(c, caps.results.map((r) => String(r.id)));
+  const base = new URL(c.req.url).origin;
   const entries: NotebookEntry[] = [
     ...caps.results.map((r) => ({
       kind: 'capture' as const,
@@ -579,7 +612,12 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
       transcript: (r.transcript as string) ?? null,
       hasAudio: Boolean(r.has_audio),
       photoCount: Number(r.photo_count ?? 0),
-      photoUrls: photoLinks(c, r),
+      videoCount: Number(r.video_count ?? 0),
+      media: media.get(String(r.id)) ?? [],
+      // Canva and other exports: approved photos of published notes only, never videos.
+      photoUrls: r.published_at
+        ? (media.get(String(r.id)) ?? []).filter((m) => m.kind === 'photo' && m.approvedAt).map((m) => `${base}/api/public/photos/${r.id}/${m.n}`)
+        : [],
       publishedAt: (r.published_at as string) ?? null,
       party: r.party
         ? {
@@ -701,7 +739,7 @@ app.get('/api/captures', async (c) => {
   if (!isSessionDate(date)) return c.json({ ok: false, error: 'date must be YYYY-MM-DD' }, 400);
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id AS robotId, subsystem_id AS subsystemId, step_id AS stepId, author, captured_at AS capturedAt,
-            note, transcript, track, has_audio AS hasAudio, photo_count AS photoCount, media, status
+            note, transcript, track, has_audio AS hasAudio, photo_count AS photoCount, video_count AS videoCount, status
        FROM captures WHERE session_date = ? ORDER BY captured_at DESC`,
   )
     .bind(date)
@@ -721,17 +759,19 @@ app.get('/api/public/notebook', async (c) => {
   if (!/^\d{4}-\d{4}$/.test(season)) return fail(c, { status: 400, error: 'season is like 2026-2027' });
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, session_date, track, note, transcript, party,
-            party_checked_by, media, published_at
+            party_checked_by, published_at
        FROM captures WHERE season = ? AND published_at IS NOT NULL ORDER BY captured_at`,
   )
     .bind(season)
     .all<Record<string, string | null>>();
   const base = new URL(c.req.url).origin;
+  const media = await mediaFor(c, results.map((r) => String(r.id)));
   const entries = results.map((r) => {
     const step = config.process.steps.find((s) => s.id === r.step_id);
     const robot = config.robots.find((x) => x.id === r.robot_id);
     const party = r.party && r.party_checked_by ? (JSON.parse(r.party) as Record<string, string>) : null;
-    const media = c.env.MEDIA ? (JSON.parse(r.media ?? '[]') as string[]) : [];
+    const approved = (media.get(String(r.id)) ?? []).filter((m) => m.approvedAt);
+    const links = (kind: MediaKind) => approved.filter((m) => m.kind === kind).map((m) => `${base}/api/public/${kind}s/${r.id}/${m.n}`);
     return {
       id: r.id,
       date: r.session_date,
@@ -748,26 +788,90 @@ app.get('/api/public/notebook', async (c) => {
         : null,
       checkedBy: party ? r.party_checked_by : null,
       text: party ? null : (r.note ?? r.transcript ?? null),
-      photos: media.map((_, n) => `${base}/api/public/photos/${r.id}/${n}`),
+      photos: links('photo'),
+      videos: links('video'),
     };
   });
   c.header('cache-control', 'public, max-age=300');
   return c.json({ ok: true, team: config.team.name, season, entries });
 });
 
-/** Photo n of a published capture, from photo storage. Anything unpublished is "not found". */
-app.get('/api/public/photos/:id/:n', async (c) => {
+/** An approved photo or video of a published capture. Anything else is "not found". */
+app.get('/api/public/:kind{(photos|videos)}/:id/:n', (c) =>
+  serveMedia(c, c.req.param('id'), c.req.param('kind') === 'videos' ? 'video' : 'photo', Number(c.req.param('n')), true),
+);
+
+/** One stored photo or video, with HTTP Range support (iPhone Safari won't play a video without it). */
+async function serveMedia(c: C, id: string, kind: MediaKind, n: number, onlyPublic: boolean): Promise<Response> {
   if (!c.env.MEDIA) return fail(c, { status: 404, error: 'No photo storage.' });
-  const row = await c.env.DB.prepare('SELECT media FROM captures WHERE id = ? AND published_at IS NOT NULL')
-    .bind(c.req.param('id'))
-    .first<{ media: string }>();
-  const key = row ? (JSON.parse(row.media ?? '[]') as string[])[Number(c.req.param('n'))] : undefined;
-  const obj = key ? await c.env.MEDIA.get(key) : null;
+  const row = await c.env.DB.prepare(
+    `SELECT m.key, m.content_type AS type FROM capture_media m JOIN captures c ON c.id = m.capture_id
+      WHERE m.capture_id = ? AND m.kind = ? AND m.n = ?
+        ${onlyPublic ? 'AND m.approved_at IS NOT NULL AND c.published_at IS NOT NULL' : ''}`,
+  )
+    .bind(id, kind, Number.isInteger(n) ? n : -1)
+    .first<{ key: string; type: string }>();
+  if (!row) return fail(c, { status: 404, error: 'Not found.' });
+  const cache = onlyPublic ? 'public, max-age=86400' : 'private, max-age=3600';
+  const range = parseRange(c.req.header('range'));
+  if (range === 'bad') return new Response(null, { status: 416 });
+  let obj: R2ObjectBody | null;
+  try {
+    obj = await c.env.MEDIA.get(row.key, range ? { range } : undefined);
+  } catch {
+    const head = await c.env.MEDIA.head(row.key);
+    return new Response(null, { status: head ? 416 : 404, headers: head ? { 'content-range': `bytes */${head.size}` } : {} });
+  }
   if (!obj) return fail(c, { status: 404, error: 'Not found.' });
+  const headers: Record<string, string> = {
+    'content-type': obj.httpMetadata?.contentType ?? row.type,
+    'cache-control': cache,
+    'accept-ranges': 'bytes',
+  };
+  if (!range) return new Response(obj.body, { headers: { ...headers, 'content-length': String(obj.size) } });
+  const total = obj.size;
+  const start = 'suffix' in range ? Math.max(0, total - range.suffix) : (range.offset ?? 0);
+  const end = 'length' in range && range.length !== undefined ? Math.min(total - 1, start + range.length - 1) : total - 1;
+  if (start >= total) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
   return new Response(obj.body, {
-    headers: { 'content-type': obj.httpMetadata?.contentType ?? 'image/jpeg', 'cache-control': 'public, max-age=86400' },
+    status: 206,
+    headers: { ...headers, 'content-range': `bytes ${start}-${end}/${total}`, 'content-length': String(end - start + 1) },
   });
-});
+}
+
+/** One "bytes=a-b", "bytes=a-" or "bytes=-n" range. Several ranges are answered with the whole file. */
+export function parseRange(h: string | undefined): R2Range | null | 'bad' {
+  if (!h) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(h.trim());
+  if (!m) return h.includes(',') ? null : 'bad';
+  const [a, b] = [m[1], m[2]];
+  if (!a && !b) return 'bad';
+  if (!a) return Number(b) > 0 ? { suffix: Number(b) } : 'bad';
+  const offset = Number(a);
+  if (!b) return { offset };
+  if (Number(b) < offset) return 'bad';
+  return { offset, length: Number(b) - offset + 1 };
+}
+
+export type MediaItem = { kind: MediaKind; n: number; approvedAt: string | null };
+
+/** The stored photos and videos of some captures, in order. Empty without photo storage. */
+async function mediaFor(c: C, ids: string[]): Promise<Map<string, MediaItem[]>> {
+  const out = new Map<string, MediaItem[]>();
+  if (!c.env.MEDIA || !ids.length) return out;
+  // D1 allows 100 bound values per statement.
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await c.env.DB.prepare(
+      `SELECT capture_id AS id, kind, n, approved_at AS approvedAt FROM capture_media
+        WHERE capture_id IN (${chunk.map(() => '?').join(',')}) ORDER BY capture_id, kind, n`,
+    )
+      .bind(...chunk)
+      .all<{ id: string; kind: MediaKind; n: number; approvedAt: string | null }>();
+    for (const r of results) out.set(r.id, [...(out.get(r.id) ?? []), { kind: r.kind, n: r.n, approvedAt: r.approvedAt }]);
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- Game Watch
 

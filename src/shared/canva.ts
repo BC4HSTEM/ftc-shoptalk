@@ -8,8 +8,8 @@
  *
  * Reviewed means: a note a mentor published (publishedAt), with only the PARTY entry a student checked (never an
  * unchecked AI draft); PARTY commits (they passed the commit check); and measurements (numbers, not words).
- * Photos of published notes come as their public links (the ones the team website uses). No audio, and authors
- * are roster names, which are first names.
+ * Photos a mentor approved, of published notes, come as their public links (the ones the team website uses).
+ * Never videos, no audio, and authors are roster names, which are first names.
  * Pure: it takes the entries `loadNotebook` reads, so it can be tested with fixtures.
  */
 import type { ResolvedConfig } from './config/schema';
@@ -64,7 +64,7 @@ export interface CanvaPage {
   rootCause: string[];
   people: string[];
   photos: number;
-  /** Links to the page's photos (published notes only), oldest first. */
+  /** Links to the page's approved photos (published notes only), oldest first. Never videos. */
   photoUrls: string[];
   pageRef: string;
 }
@@ -183,7 +183,7 @@ export function bulletCell(items: string[], limit = CANVA_CELL_LIMIT): string {
   return out;
 }
 
-/** "3 photos", plus which ones are not in the photo columns or not stored. */
+/** "3 photos", plus which ones are not in the photo columns, or not approved or uploaded. */
 function photoNote(p: CanvaPage): string {
   if (!p.photos) return '';
   const extra = p.photoUrls.length - CANVA_PHOTO_COLUMNS;
@@ -191,7 +191,7 @@ function photoNote(p: CanvaPage): string {
   return [
     plural(p.photos, 'photo'),
     extra > 0 && `${extra} more in ShopTalk`,
-    missing > 0 && `${missing} not stored`,
+    missing > 0 && `${missing} not approved or not uploaded`,
   ].filter(Boolean).join(', ');
 }
 
@@ -240,7 +240,7 @@ export function notepadHtml(pages: CanvaPage[], season: { id: string; name: stri
           .join('');
         return `<section class="block">
   <h3>${esc(p.bot)} <span>· ${esc(p.mechanism)}</span></h3>
-  <p class="meta">${esc(p.summary)}${p.photos > p.photoUrls.length ? ` ${esc(plural(p.photos - p.photoUrls.length, 'photo'))} not stored.` : ''}</p>
+  <p class="meta">${esc(p.summary)}${p.photos > p.photoUrls.length ? ` ${esc(plural(p.photos - p.photoUrls.length, 'photo'))} not approved or not uploaded.` : ''}</p>
   ${stepRows ? `<div class="steps">${stepRows}</div>` : ''}
   <div class="cols"><div><h4>Dev (code)</h4>${list(p.dev)}</div><div><h4>Build</h4>${list(p.build)}</div></div>
   ${p.measurements.length ? `<h4>Measurements</h4>${list(p.measurements)}` : ''}

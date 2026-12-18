@@ -2,10 +2,12 @@
  * Offline-first capture queue, stored in IndexedDB.
  * Everything is saved on the phone first, then sent when there is a connection.
  * Audio never leaves the phone: it is transcribed on the device (transcribe.ts), the text is sent, and the
- * recording is then deleted from the phone too.
+ * recording is then deleted from the phone too. Photos and short videos are uploaded as they are (they wait
+ * for a mentor's approval before anything is public).
  */
 import { createStore, entries, get, set } from 'idb-keyval';
 import type { Capture } from '../shared/capture';
+import { videoUploadType } from './media';
 import { hasModelConsent, transcribe } from './transcribe';
 
 export type PhotoState = 'pending' | 'uploaded' | 'on-phone';
@@ -16,6 +18,9 @@ export type QueuedCapture = {
   audio: Blob | null;
   photos: Blob[];
   photoStates: PhotoState[];
+  /** Short videos (older queue entries have none). */
+  videos?: Blob[];
+  videoStates?: PhotoState[];
   status: 'queued' | 'sent' | 'rejected';
   error?: string;
   transcriptState?: TranscriptState;
@@ -34,7 +39,11 @@ const store = createStore('shoptalk', 'captures');
  * it back fails with "NotFoundError: The object can not be found here". Bytes always read back.
  */
 export type StoredBytes = { bytes: ArrayBuffer; type: string };
-type Stored = Omit<QueuedCapture, 'audio' | 'photos'> & { audio: StoredBytes | Blob | null; photos: (StoredBytes | Blob)[] };
+type Stored = Omit<QueuedCapture, 'audio' | 'photos' | 'videos'> & {
+  audio: StoredBytes | Blob | null;
+  photos: (StoredBytes | Blob)[];
+  videos?: (StoredBytes | Blob)[];
+};
 
 const isBlob = (v: unknown): v is Blob => typeof Blob !== 'undefined' && v instanceof Blob;
 export const toBytes = async (b: Blob): Promise<StoredBytes> => ({ bytes: await b.arrayBuffer(), type: b.type });
@@ -45,10 +54,16 @@ export const fromBytes = (v: StoredBytes | Blob): Blob => (isBlob(v) ? v : new B
 export const toBytesOrKeep = (b: Blob): Promise<StoredBytes | Blob> => toBytes(b).catch(() => b);
 
 async function toStored(item: QueuedCapture): Promise<Stored> {
-  return { ...item, audio: item.audio && (await toBytesOrKeep(item.audio)), photos: await Promise.all(item.photos.map(toBytesOrKeep)) };
+  return {
+    ...item,
+    audio: item.audio && (await toBytesOrKeep(item.audio)),
+    photos: await Promise.all(item.photos.map(toBytesOrKeep)),
+    videos: await Promise.all((item.videos ?? []).map(toBytesOrKeep)),
+  };
 }
 function fromStored(v: Stored): QueuedCapture {
-  return { ...v, audio: v.audio && fromBytes(v.audio), photos: v.photos.map(fromBytes) };
+  const videos = (v.videos ?? []).map(fromBytes);
+  return { ...v, audio: v.audio && fromBytes(v.audio), photos: v.photos.map(fromBytes), videos, videoStates: v.videoStates ?? videos.map(() => 'pending') };
 }
 const listeners = new Set<() => void>();
 export const onQueueChange = (fn: () => void) => {
@@ -59,10 +74,18 @@ export const onQueueChange = (fn: () => void) => {
 };
 const changed = () => listeners.forEach((fn) => fn());
 
-export async function enqueue(item: Omit<QueuedCapture, 'status' | 'photoStates'>) {
+export async function enqueue(item: Omit<QueuedCapture, 'status' | 'photoStates' | 'videoStates'>) {
+  const videos = item.videos ?? [];
   await set(
     item.meta.id,
-    await toStored({ ...item, status: 'queued', photoStates: item.photos.map(() => 'pending'), transcriptState: item.audio ? 'pending' : 'none' }),
+    await toStored({
+      ...item,
+      videos,
+      status: 'queued',
+      photoStates: item.photos.map(() => 'pending'),
+      videoStates: videos.map(() => 'pending'),
+      transcriptState: item.audio ? 'pending' : 'none',
+    }),
     store,
   );
   changed();
@@ -106,6 +129,7 @@ async function doFlush() {
         await save(item);
       }
       if (item.status === 'sent') await uploadPhotos(item);
+      if (item.status === 'sent') await uploadVideos(item);
       if (item.status === 'sent' && item.transcriptState === 'done' && !item.transcriptSent) await sendTranscript(item);
     } catch {
       return; // network dropped: stop and retry on the next 'online' event
@@ -123,6 +147,23 @@ async function uploadPhotos(item: QueuedCapture) {
     });
     if (r.ok) item.photoStates[n] = 'uploaded';
     else if (r.status === 501) item.photoStates[n] = 'on-phone'; // server has no photo storage
+    else continue;
+    await save(item);
+  }
+}
+
+async function uploadVideos(item: QueuedCapture) {
+  const videos = item.videos ?? [];
+  const states = (item.videoStates ??= videos.map(() => 'pending'));
+  for (let n = 0; n < videos.length; n++) {
+    if (states[n] !== 'pending') continue;
+    const r = await fetch(`/api/captures/${item.meta.id}/videos/${n}`, {
+      method: 'PUT',
+      headers: { 'content-type': videoUploadType(videos[n].type) ?? 'video/mp4' },
+      body: videos[n],
+    });
+    if (r.ok) states[n] = 'uploaded';
+    else if (r.status === 501 || r.status === 413 || r.status === 415) states[n] = 'on-phone'; // no storage, or the server won't take it
     else continue;
     await save(item);
   }

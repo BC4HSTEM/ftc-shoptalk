@@ -103,7 +103,7 @@ describe('canvaCsv', () => {
     const many = { ...(entries[1] as Extract<NotebookEntry, { kind: 'capture' }>), photoCount: 7,
       photoUrls: Array.from({ length: 6 }, (_, n) => `https://shoptalk.test/api/public/photos/c1/${n}`) };
     const out = canvaCsv(canvaPages([many], config), config);
-    expect(out).toContain('"7 photos, 2 more in ShopTalk, 1 not stored"');
+    expect(out).toContain('"7 photos, 2 more in ShopTalk, 1 not approved or not uploaded"');
     expect(out).not.toContain('photos/c1/4');
   });
   it('guards formulas but leaves ordinary text alone', () => {
@@ -138,6 +138,12 @@ describe('notepadHtml', () => {
     expect(html).toContain('Engineering notepad · 2026-2027 BIOBUZZ');
     expect(html.match(/class="tab on"/g)?.length).toBeGreaterThan(0);
     expect(html).not.toMatch(/<script/i);
+  });
+  it('never shows videos, even when a note has them', () => {
+    const withVideo: NotebookEntry[] = [{ ...(entries[1] as Extract<NotebookEntry, { kind: 'capture' }>), videoCount: 1,
+      media: [{ kind: 'video', n: 0, approvedAt: '2026-12-14T01:00:00Z' }] }];
+    const out = notepadHtml(canvaPages(withVideo, config), season, config) + canvaCsv(canvaPages(withVideo, config), config);
+    expect(out).not.toMatch(/video/i);
   });
   it('shows the photos of published notes', () => {
     expect(html).toContain('<img src="https://shoptalk.test/api/public/photos/c1/0" alt="Green Bot Intake, photo 1"');

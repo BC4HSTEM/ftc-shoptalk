@@ -205,8 +205,11 @@ export const TeamConfigSchema = z
       .object({
         maxVoiceSeconds: z.number().int().min(15).max(300).default(90),
         maxPhotos: z.number().int().min(0).max(10).default(4),
+        /** Short videos per capture (recorded in the app or picked from the phone's library). */
+        maxVideos: z.number().int().min(0).max(4).default(2),
+        maxVideoSeconds: z.number().int().min(5).max(120).default(30),
       })
-      .default({ maxVoiceSeconds: 90, maxPhotos: 4 }),
+      .default({ maxVoiceSeconds: 90, maxPhotos: 4, maxVideos: 2, maxVideoSeconds: 30 }),
     privacy: z
       .object({
         /** Must be true before any student audio or text goes to a cloud AI plug-in. */

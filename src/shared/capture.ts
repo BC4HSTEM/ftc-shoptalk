@@ -1,5 +1,5 @@
 /**
- * A capture: one voice note, photos and/or typed note sent from a phone.
+ * A capture: one voice note, photos, short videos and/or typed note sent from a phone.
  * The phone creates the id, so retrying an upload after being offline never makes duplicates.
  */
 import { resolveRobotId } from './robots';
@@ -21,6 +21,7 @@ export const CaptureSchema = z.object({
   /** build = hardware, dev = code. Phone captures default to build. */
   track: z.enum(['build', 'dev']).default('build'),
   photoCount: z.number().int().min(0).max(10),
+  videoCount: z.number().int().min(0).max(4).default(0),
 });
 export type Capture = z.infer<typeof CaptureSchema>;
 
@@ -45,6 +46,7 @@ export type CaptureRow = {
   note: string | null;
   has_audio: number;
   photo_count: number;
+  video_count: number;
 };
 
 /** Validate a raw request body against the schema AND the team config. Pure, so it is easy to test. */
@@ -69,7 +71,8 @@ export function parseCapture(
     }
   }
   if (c.photoCount > config.capture.maxPhotos) errors.push(`photoCount: at most ${config.capture.maxPhotos} photos`);
-  if (!c.hasAudio && c.photoCount === 0 && !c.note?.trim()) errors.push('Empty capture: add a voice note, photo or note');
+  if (c.videoCount > config.capture.maxVideos) errors.push(`videoCount: at most ${config.capture.maxVideos} videos`);
+  if (!c.hasAudio && c.photoCount === 0 && c.videoCount === 0 && !c.note?.trim()) errors.push('Empty capture: add a voice note, photo, video or note');
   if (errors.length) return { ok: false, errors };
 
   const date = sessionDate(c.capturedAt, config.team.timezone);
@@ -89,6 +92,7 @@ export function parseCapture(
       note: c.note?.trim() || null,
       has_audio: c.hasAudio ? 1 : 0,
       photo_count: c.photoCount,
+      video_count: c.videoCount,
     },
   };
 }

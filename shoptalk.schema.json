@@ -297,7 +297,9 @@
     "capture": {
       "default": {
         "maxVoiceSeconds": 90,
-        "maxPhotos": 4
+        "maxPhotos": 4,
+        "maxVideos": 2,
+        "maxVideoSeconds": 30
       },
       "type": "object",
       "properties": {
@@ -312,6 +314,18 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10
+        },
+        "maxVideos": {
+          "default": 2,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "maxVideoSeconds": {
+          "default": 30,
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120
         }
       }
     },
