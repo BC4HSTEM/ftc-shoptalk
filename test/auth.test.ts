@@ -6,6 +6,9 @@ import {
   type AuthStore,
   join,
   lockMentor,
+  newPin,
+  personPinHash,
+  PIN_DIGITS,
   sameSecret,
   sha256,
   signOut,
@@ -16,7 +19,9 @@ import {
 
 /** Same behavior as the D1 store, in memory. */
 function memoryStore() {
-  const sessions = new Map<string, SessionRow & { label: string | null; lastSeen?: string }>();
+  const sessions = new Map<string, SessionRow & { label: string | null; lastSeen?: string; accessPerson?: number | null }>();
+  /** Roster people with a personal PIN: as the D1 store reads them. */
+  const people = new Map<number, { name: string; active: boolean; pinHash: string | null; areas: string[] }>();
   const attempts = new Map<string, { windowStart: number; count: number }>();
   const live = (ip: string, kind: AttemptKind, now: number, win: number) => {
     const a = attempts.get(`${ip}|${kind}`);
@@ -28,7 +33,15 @@ function memoryStore() {
     },
     async getSession(h) {
       const s = sessions.get(h);
-      return s ? { expiresAt: s.expiresAt, mentorUntil: s.mentorUntil } : null;
+      if (!s) return null;
+      const p = s.accessPerson != null ? people.get(s.accessPerson) : undefined;
+      return {
+        expiresAt: s.expiresAt,
+        mentorUntil: s.mentorUntil,
+        accessUntil: s.accessUntil ?? null,
+        accessAreas: p && p.active && p.pinHash ? JSON.stringify(p.areas) : null,
+        accessName: p?.name ?? null,
+      };
     },
     async touchSession(h, now) {
       const s = sessions.get(h);
@@ -37,6 +50,13 @@ function memoryStore() {
     async setMentorUntil(h, until) {
       const s = sessions.get(h);
       if (s) s.mentorUntil = until;
+    },
+    async pinHolders() {
+      return [...people.entries()].filter(([, p]) => p.active && p.pinHash && p.areas.length).map(([id, p]) => ({ id, pinHash: p.pinHash! }));
+    },
+    async setAccess(h, personId, until) {
+      const s = sessions.get(h);
+      if (s) Object.assign(s, { accessPerson: personId, accessUntil: until });
     },
     async deleteSession(h) {
       sessions.delete(h);
@@ -54,7 +74,7 @@ function memoryStore() {
       attempts.delete(`${ip}|${kind}`);
     },
   };
-  return { store, sessions };
+  return { store, sessions, people };
 }
 
 const JOIN = 'Carrot-Hive-42';
@@ -127,7 +147,7 @@ describe('join', () => {
 describe('whoIs', () => {
   it('knows a joined phone as a member', async () => {
     const { store, token } = await joined();
-    expect(await whoIs(store, token, later(1000))).toEqual({ role: 'member', mentorUntil: null });
+    expect(await whoIs(store, token, later(1000))).toEqual({ role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null });
   });
   it('does not know a missing or made-up cookie', async () => {
     const { store } = await joined();
@@ -164,6 +184,64 @@ describe('mentor PIN', () => {
     await unlockMentor(store, { token, typed: PIN, mentorPin: PIN, ip: '1.1.1.1', now: T0 });
     await lockMentor(store, token);
     expect((await whoIs(store, token, T0))?.role).toBe('member');
+  });
+});
+
+describe('personal PINs', () => {
+  /** Sam (id 7) has PIN 123456, opening the website area. */
+  async function withSam(areas = ['website']) {
+    const j = await joined();
+    j.people.set(7, { name: 'Sam', active: true, pinHash: await personPinHash(7, '123456'), areas });
+    return j;
+  }
+  const typeIt = (store: AuthStore, token: string, typed: string, now = T0) => unlockMentor(store, { token, typed, mentorPin: PIN, ip: '1.1.1.1', now });
+
+  it('opens only the areas a mentor gave that person, for 12 hours', async () => {
+    const { store, token } = await withSam();
+    expect(await typeIt(store, token, ' 123456 ')).toMatchObject({ ok: true, mentorUntil: null, accessUntil: '2026-12-14T06:00:00.000Z' });
+    expect(await whoIs(store, token, later(1000))).toMatchObject({ role: 'member', areas: ['website'], accessName: 'Sam' });
+    expect((await whoIs(store, token, later(12 * 3_600_000)))?.areas).toEqual([]);
+  });
+  it('the mentor PIN still opens everything, and replaces a personal unlock', async () => {
+    const { store, token } = await withSam();
+    await typeIt(store, token, '123456');
+    await typeIt(store, token, PIN);
+    expect(await whoIs(store, token, T0)).toMatchObject({ role: 'mentor', areas: ['website', 'canva'], accessName: null });
+  });
+  it('a mentor taking the area away, hiding the person or removing the PIN takes effect right away', async () => {
+    const { store, token, people } = await withSam();
+    await typeIt(store, token, '123456');
+    people.get(7)!.areas = [];
+    expect((await whoIs(store, token, T0))?.areas).toEqual([]);
+    people.get(7)!.areas = ['canva'];
+    expect((await whoIs(store, token, T0))?.areas).toEqual(['canva']);
+    people.get(7)!.active = false;
+    expect((await whoIs(store, token, T0))?.areas).toEqual([]);
+    people.get(7)!.active = true;
+    people.get(7)!.pinHash = null;
+    expect((await whoIs(store, token, T0))?.areas).toEqual([]);
+  });
+  it('a PIN with no areas, or a hidden person, opens nothing and counts as wrong', async () => {
+    const { store, token } = await withSam([]);
+    expect(await typeIt(store, token, '123456')).toMatchObject({ ok: false, status: 401 });
+  });
+  it('salts each hash with the person, so the same PIN never matches another person', async () => {
+    expect(await personPinHash(7, '123456')).not.toBe(await personPinHash(8, '123456'));
+  });
+  it('lock ends a personal unlock too', async () => {
+    const { store, token } = await withSam();
+    await typeIt(store, token, '123456');
+    await lockMentor(store, token);
+    expect((await whoIs(store, token, T0))?.areas).toEqual([]);
+  });
+  it('works when only personal PINs are set up', async () => {
+    const { store, token } = await withSam();
+    expect(await unlockMentor(store, { token, typed: '123456', mentorPin: undefined, ip: '1.1.1.1', now: T0 })).toMatchObject({ ok: true });
+  });
+  it('draws PINs of the right length from all digits', () => {
+    const pins = Array.from({ length: 200 }, newPin);
+    expect(pins.every((p) => new RegExp(`^\\d{${PIN_DIGITS}}$`).test(p))).toBe(true);
+    expect(new Set(pins).size).toBeGreaterThan(190);
   });
 });
 

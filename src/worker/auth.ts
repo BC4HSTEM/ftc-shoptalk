@@ -3,14 +3,20 @@
  *
  * - A phone joins the team by typing the join code. It gets a random session cookie for 120 days.
  * - A mentor types the mentor PIN on a joined phone to unlock admin pages for 12 hours.
+ * - A team member types their own PIN (a mentor gives it out on the roster) to open only the mentor areas a
+ *   mentor ticked for them, also for 12 hours (src/shared/access.ts).
  * - Wrong codes and PINs are counted per IP address; too many in 10 minutes locks that IP out for the
  *   rest of the window.
  */
+
+import { AREAS, cleanAreas, type Area } from '../shared/access';
 
 export const SESSION_COOKIE = 'st_session';
 export const SESSION_DAYS = 120;
 export const MENTOR_HOURS = 12;
 export const ATTEMPT_LIMIT = 10;
+/** Personal PINs are this many digits. */
+export const PIN_DIGITS = 6;
 export const ATTEMPT_WINDOW_SECONDS = 10 * 60;
 
 export type AttemptKind = 'join' | 'pin';
@@ -18,6 +24,17 @@ export type AttemptKind = 'join' | 'pin';
 export interface SessionRow {
   expiresAt: string;
   mentorUntil: string | null;
+  /** Unlocked with a personal PIN until (null: not). */
+  accessUntil?: string | null;
+  /** That person's areas as stored on the roster (JSON), or null once their PIN is removed or they are hidden. */
+  accessAreas?: string | null;
+  accessName?: string | null;
+}
+
+/** Someone on the roster with a personal PIN that opens at least one area. */
+export interface PinHolder {
+  id: number;
+  pinHash: string;
 }
 
 /** Storage the rules need. D1 in production (see store.ts), a Map in tests. */
@@ -26,6 +43,10 @@ export interface AuthStore {
   getSession(tokenHash: string): Promise<SessionRow | null>;
   touchSession(tokenHash: string, now: string): Promise<void>;
   setMentorUntil(tokenHash: string, until: string | null): Promise<void>;
+  /** Active people with a PIN and at least one area. */
+  pinHolders(): Promise<PinHolder[]>;
+  /** A phone unlocked with someone's personal PIN, until when (null, null: locked). */
+  setAccess(tokenHash: string, personId: number | null, until: string | null): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
   /** Records one failed attempt and returns how many there have been in the current window. */
   recordFailure(ip: string, kind: AttemptKind, nowSeconds: number, windowSeconds: number): Promise<number>;
@@ -38,6 +59,11 @@ export interface Who {
   /** Every joined phone is a member; mentor while the PIN unlock lasts. */
   role: 'member' | 'mentor';
   mentorUntil: string | null;
+  /** Mentor areas this phone may use: all of them for a mentor, the ticked ones after a personal PIN. */
+  areas: Area[];
+  /** While a personal PIN is unlocked: until when, and whose PIN it is. */
+  accessUntil: string | null;
+  accessName: string | null;
 }
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; status: 400 | 401 | 429 | 503; error: string };
@@ -53,6 +79,19 @@ export function newToken(): string {
   const b = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+
+/** A random personal PIN of PIN_DIGITS digits, every value equally likely. */
+export function newPin(): string {
+  const max = 10 ** PIN_DIGITS;
+  const limit = Math.floor(0x1_0000_0000 / max) * max;   // reject the top few values so no PIN is likelier
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1));
+    if (n < limit) return String(n % max).padStart(PIN_DIGITS, '0');
+  }
+}
+
+/** What is stored for a personal PIN: salted with the person's id, so two people's hashes never match. */
+export const personPinHash = (personId: number, pin: string) => sha256(`${personId}:${normalizeCode(pin)}`);
 
 /**
  * How a code is compared, so phone keyboards can't break it: case is ignored, runs of spaces count as
@@ -133,25 +172,63 @@ export async function whoIs(store: AuthStore, token: string | undefined, now: Da
   }
   await store.touchSession(hash, now.toISOString());
   const mentor = s.mentorUntil !== null && s.mentorUntil > now.toISOString();
-  return { role: mentor ? 'mentor' : 'member', mentorUntil: mentor ? s.mentorUntil : null };
+  if (mentor) return { role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null };
+  const access = s.accessUntil && s.accessUntil > now.toISOString() && s.accessAreas != null ? cleanAreas(s.accessAreas) : [];
+  return access.length
+    ? { role: 'member', mentorUntil: null, areas: access, accessUntil: s.accessUntil!, accessName: s.accessName ?? null }
+    : { role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null };
 }
 
-/** Mentor PIN typed on a joined phone → mentor for MENTOR_HOURS. */
+/**
+ * A PIN typed on a joined phone. The mentor PIN → mentor for MENTOR_HOURS. Someone's personal PIN → the areas a mentor
+ * gave them, for MENTOR_HOURS. Wrong PINs of either kind count toward the same per-IP limit.
+ */
 export async function unlockMentor(
   store: AuthStore,
   opts: { token: string | undefined; typed: unknown; mentorPin: string | undefined; ip: string; now?: Date },
-): Promise<Result<{ mentorUntil: string }>> {
+): Promise<Result<{ mentorUntil: string | null; accessUntil: string | null }>> {
   const now = opts.now ?? new Date();
   if (!(await whoIs(store, opts.token, now))) return { ok: false, status: 401, error: 'Join the team on this phone first.' };
-  const check = await checkSecret(store, 'pin', opts.typed, opts.mentorPin, opts.ip, now);
-  if (!check.ok) return check;
-  const mentorUntil = addMs(now, MENTOR_HOURS * 3_600_000);
-  await store.setMentorUntil(await sha256(opts.token!), mentorUntil);
-  return { ok: true, mentorUntil };
+  const holders = await store.pinHolders();
+  if (!opts.mentorPin && !holders.length) return { ok: false, status: 503, error: 'The mentor PIN has not been set up on the server yet.' };
+  const nowS = Math.floor(now.getTime() / 1000);
+  if ((await store.failures(opts.ip, 'pin', nowS, ATTEMPT_WINDOW_SECONDS)) >= ATTEMPT_LIMIT) return tooMany();
+  if (typeof opts.typed !== 'string' || !opts.typed.trim()) return { ok: false, status: 400, error: 'Type the code first.' };
+
+  const hash = await sha256(opts.token!);
+  const until = addMs(now, MENTOR_HOURS * 3_600_000);
+  if (opts.mentorPin && (await sameSecret(opts.typed, opts.mentorPin))) {
+    await store.clearFailures(opts.ip, 'pin');
+    await store.setAccess(hash, null, null);
+    await store.setMentorUntil(hash, until);
+    return { ok: true, mentorUntil: until, accessUntil: null };
+  }
+  for (const h of holders) {
+    if (sameHash(await personPinHash(h.id, opts.typed), h.pinHash)) {
+      await store.clearFailures(opts.ip, 'pin');
+      await store.setMentorUntil(hash, null);
+      await store.setAccess(hash, h.id, until);
+      return { ok: true, mentorUntil: null, accessUntil: until };
+    }
+  }
+  const n = await store.recordFailure(opts.ip, 'pin', nowS, ATTEMPT_WINDOW_SECONDS);
+  return n >= ATTEMPT_LIMIT ? tooMany() : { ok: false, status: 401, error: 'That PIN is not right.' };
 }
 
+/** Compares two hex hashes in constant time. */
+function sameHash(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Ends mentor mode and any personal-PIN unlock on this phone. */
 export async function lockMentor(store: AuthStore, token: string | undefined): Promise<void> {
-  if (token) await store.setMentorUntil(await sha256(token), null);
+  if (!token) return;
+  const hash = await sha256(token);
+  await store.setMentorUntil(hash, null);
+  await store.setAccess(hash, null, null);
 }
 
 export async function signOut(store: AuthStore, token: string | undefined): Promise<void> {

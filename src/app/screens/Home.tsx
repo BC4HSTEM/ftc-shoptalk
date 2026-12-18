@@ -1,4 +1,5 @@
-import { errorText, signOut, type Me, type PublicConfig } from '../api';
+import { errorText, lockMentor, signOut, type Me, type PublicConfig } from '../api';
+import { AREA_LABELS } from '../../shared/access';
 import { GameBanner } from '../components/GameBanner';
 import { QueueList } from '../components/QueueList';
 import { navigate } from '../router';
@@ -47,6 +48,13 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
       </nav>
       <p className="note">
         {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}
+        {me.role !== 'mentor' && me.areas?.length > 0 && (
+          <>
+            {me.accessName ? `${me.accessName}'s PIN` : 'A PIN'} is on for this phone: {me.areas.map((a) => AREA_LABELS[a]).join(', ')}.{' '}
+            <button className="link" onClick={() => void lockMentor().then(() => location.reload(), (e) => alert(errorText(e)))}>Lock</button>
+            {' · '}
+          </>
+        )}
         <button
           className="link"
           onClick={() => {

@@ -8,7 +8,13 @@ export function d1AuthStore(db: D1Database): AuthStore {
     },
     async getSession(tokenHash) {
       return db
-        .prepare('SELECT expires_at AS expiresAt, mentor_until AS mentorUntil FROM sessions WHERE token_hash = ?')
+        // A personal-PIN unlock carries the person's current areas: none once their PIN is removed or they are hidden.
+        .prepare(
+          `SELECT s.expires_at AS expiresAt, s.mentor_until AS mentorUntil, s.access_until AS accessUntil,
+                  CASE WHEN r.active = 1 AND r.pin_hash IS NOT NULL THEN r.areas END AS accessAreas, r.name AS accessName
+           FROM sessions s LEFT JOIN roster r ON r.id = s.access_person
+           WHERE s.token_hash = ?`,
+        )
         .bind(tokenHash)
         .first<SessionRow>();
     },
@@ -17,6 +23,15 @@ export function d1AuthStore(db: D1Database): AuthStore {
     },
     async setMentorUntil(tokenHash, until) {
       await db.prepare('UPDATE sessions SET mentor_until = ? WHERE token_hash = ?').bind(until, tokenHash).run();
+    },
+    async pinHolders() {
+      const { results } = await db
+        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE active = 1 AND pin_hash IS NOT NULL AND areas <> '[]'")
+        .all<{ id: number; pinHash: string }>();
+      return results;
+    },
+    async setAccess(tokenHash, personId, until) {
+      await db.prepare('UPDATE sessions SET access_person = ?, access_until = ? WHERE token_hash = ?').bind(personId, until, tokenHash).run();
     },
     async deleteSession(tokenHash) {
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();

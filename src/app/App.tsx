@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchConfig, fetchMe, type Me, type PublicConfig } from './api';
 import { setSpeechModel, startAutoFlush } from './queue';
-import { usePath } from './router';
+import { navigate, usePath } from './router';
 import { resolveRobotId } from '../shared/robots';
 import { AdminQr } from './screens/AdminQr';
 import { AdminRoster } from './screens/AdminRoster';
@@ -49,6 +49,8 @@ export function App() {
   if (first === 'new') return <NewEntry config={config} />;
   if (first === 'measure') return <Measure config={config} robotId={second} subsystemId={third} />;
   if (first === 'notebook') return second ? <MechanismDetails config={config} robotId={second} /> : <Notebook config={config} me={me} />;
+  // Anyone with a PIN: the mentor PIN, or the personal PIN a mentor gave them (opens only some areas).
+  if (first === 'unlock') return <MentorUnlock personal onUnlocked={() => void refreshMe().then(() => navigate('/notebook'))} />;
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;

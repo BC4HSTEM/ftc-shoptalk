@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../shared/config/schema';
 import type { Role, RosterPerson } from '../shared/roster';
+import type { Area } from '../shared/access';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   photoStorage: boolean;
@@ -51,7 +52,17 @@ export const errorText = (e: unknown) => (e && typeof e === 'object' && 'message
 
 // ---------------------------------------------------------------- sign-in
 
-export type Me = { joined: boolean; role: 'member' | 'mentor' | null; mentorUntil: string | null };
+export type Me = {
+  joined: boolean;
+  role: 'member' | 'mentor' | null;
+  mentorUntil: string | null;
+  /** Mentor areas this phone may use: all for a mentor, the ticked ones after a personal PIN (src/shared/access.ts). */
+  areas: Area[];
+  accessUntil: string | null;
+  accessName: string | null;
+};
+/** Whether this phone may use a mentor area. */
+export const can = (me: Me, area: Area) => me.role === 'mentor' || (me.areas ?? []).includes(area);
 const JOINED_KEY = 'shoptalk.joined';
 
 /**
@@ -64,14 +75,14 @@ export async function fetchMe(): Promise<Me> {
     localStorage.setItem(JOINED_KEY, me.joined ? '1' : '');
     return me;
   } catch {
-    return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null };
+    return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null, areas: [], accessUntil: null, accessName: null };
   }
 }
 export const joinTeam = async (code: string) => {
   await api('/api/join', { body: { code } });
   localStorage.setItem(JOINED_KEY, '1');
 };
-export const unlockMentor = (pin: string) => api<{ mentorUntil: string }>('/api/mentor', { body: { pin } });
+export const unlockMentor = (pin: string) => api<{ mentorUntil: string | null; accessUntil: string | null }>('/api/mentor', { body: { pin } });
 export const lockMentor = () => api('/api/mentor', { method: 'DELETE' });
 export async function signOut() {
   await api('/api/signout', { method: 'POST' });
@@ -111,13 +122,19 @@ export const setAuthor = (p: Person | null) => (p ? localStorage.setItem(AUTHOR_
 
 // ---------------------------------------------------------------- mentors
 
-export type AdminPerson = RosterPerson;
-export type PhoneSession = { id: string; label: string | null; createdAt: string; lastSeen: string; mentorUntil: string | null; current: boolean };
+export type AdminPerson = RosterPerson & { hasPin: boolean; areas: Area[] };
+export type PhoneSession = {
+  id: string; label: string | null; createdAt: string; lastSeen: string; mentorUntil: string | null;
+  accessUntil: string | null; accessName: string | null; current: boolean;
+};
 
 export const adminRoster = () => api<{ people: AdminPerson[] }>('/api/admin/roster').then((r) => r.people);
 export const addPerson = (name: string, role: Role) => api<{ person: AdminPerson }>('/api/admin/roster', { body: { name, role } });
-export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active'>>) =>
+export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active' | 'areas'>>) =>
   api<{ person: AdminPerson }>(`/api/admin/roster/${id}`, { method: 'PATCH', body: patch });
+/** A new personal PIN, shown once. */
+export const newPersonPin = (id: number) => api<{ pin: string }>(`/api/admin/roster/${id}/pin`, { method: 'POST' }).then((r) => r.pin);
+export const removePersonPin = (id: number) => api(`/api/admin/roster/${id}/pin`, { method: 'DELETE' });
 export const adminSessions = () => api<{ sessions: PhoneSession[] }>('/api/admin/sessions').then((r) => r.sessions);
 export const endSession = (id: string) => api(`/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
