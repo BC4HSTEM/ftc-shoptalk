@@ -4,6 +4,7 @@ import { api, errorText, fetchRoster, getAuthor, type Me, type Person, type Publ
 import { describeMeasurement, verdict } from '../../shared/measurements';
 import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
+import { mentorRobots, teamRobots } from '../../shared/robots';
 
 type Season = { id: string; name: string };
 const SECTION_LABELS: Record<string, string> = { problem: 'Problem', did: 'Did', result: 'Result', next: 'Next', rootCause: 'Root cause' };
@@ -254,8 +255,13 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
           ))}
         </select>
         <span className="links">
-          {config.robots.map((r) => (
+          {teamRobots(config.robots).map((r) => (
             <button key={r.id} className="link" onClick={() => navigate(`/notebook/${r.id}`)} style={{ color: r.color }}>
+              {r.name} details
+            </button>
+          ))}
+          {mentorRobots(config.robots).map((r) => (
+            <button key={r.id} className="link mentor-link" onClick={() => navigate(`/notebook/${r.id}`)}>
               {r.name} details
             </button>
           ))}

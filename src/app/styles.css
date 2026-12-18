@@ -43,6 +43,13 @@ input, textarea { font: inherit; color: inherit; background: #1b2740; border: 1p
 .robot-picker button { font-size: 1.25rem; font-weight: 700; padding: 20px; border-width: 3px; display: flex; align-items: center; gap: 12px; }
 .robot-picker .dot { width: 16px; height: 16px; }
 .links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 16px; }
+/* Mentor bots: code mirrors of the team's robots, kept in the background. */
+.mentor-bots { margin-top: 14px; opacity: 0.8; }
+.mentor-bots summary { cursor: pointer; color: #8a96ad; font-size: 0.95rem; }
+.mentor-bots .links { margin-top: 6px; }
+.mentor-bots .dot { display: inline-block; width: 10px; height: 10px; }
+.mentor-heading { color: #8a96ad; font-size: 1rem; }
+.mentor-link { color: #8a96ad; font-size: 0.9rem; }
 
 /* ---------- name picker ---------- */
 .name-picker form { display: flex; gap: 8px; margin-top: 16px; }

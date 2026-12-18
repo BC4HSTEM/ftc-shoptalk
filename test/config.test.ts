@@ -97,3 +97,27 @@ describe('helpful errors for forking teams', () => {
     expect(problems({ ...minimal(), process: custom }).join()).toMatch(/rootCause.step "why" is not one of the steps/);
   });
 });
+
+describe('mentor bots (mirrors)', () => {
+  const withRobots = (robots: object[]) => ({ ...minimal(), robots });
+
+  it('our config lists the team robots first and each mentor bot mirrors one', async () => {
+    const { mentorRobots, teamRobots } = await import('../src/shared/robots');
+    const c = loadConfig(teamConfig);
+    expect(teamRobots(c.robots).map((r) => r.id)).toEqual(['orange', 'green']);
+    expect(mentorRobots(c.robots).map((r) => [r.id, r.mirrors])).toEqual([['mentors-green', 'green'], ['mentors-orange', 'orange']]);
+    expect(c.robots.findIndex((r) => r.mirrors)).toBe(2);   // after the team's robots
+  });
+
+  it('a mirror must name a team robot', () => {
+    expect(problems(withRobots([{ id: 'bot', name: 'Bot', color: '#123456' }, { id: 'm', name: 'M', color: '#123456', mirrors: 'nope' }])).join()).toMatch(/Unknown robot "nope"/);
+    expect(
+      problems(withRobots([
+        { id: 'bot', name: 'Bot', color: '#123456' },
+        { id: 'm', name: 'M', color: '#123456', mirrors: 'bot' },
+        { id: 'm2', name: 'M2', color: '#123456', mirrors: 'm' },
+      ])).join(),
+    ).toMatch(/mentor bot itself/);
+    expect(problems(withRobots([{ id: 'm', name: 'M', color: '#123456', mirrors: 'm' }])).join()).toMatch(/at least one team robot/);
+  });
+});

@@ -4,6 +4,8 @@ import { NamePicker } from '../components/NamePicker';
 import { MediaPicker } from '../components/MediaPicker';
 import { enqueue } from '../queue';
 import { navigate } from '../router';
+import { RobotOptions } from '../components/RobotOptions';
+import { teamRobots } from '../../shared/robots';
 
 /** "YYYY-MM-DDTHH:mm" in local time, for <input type="datetime-local">. */
 const localNow = () => {
@@ -19,7 +21,7 @@ const localNow = () => {
 export function NewEntry({ config }: { config: PublicConfig }) {
   const [author, setAuthor] = useState<Person | null>(getAuthor);
   const [when, setWhen] = useState(localNow);
-  const [robot, setRobot] = useState(config.robots[0].id);
+  const [robot, setRobot] = useState(teamRobots(config.robots)[0].id);
   const [sub, setSub] = useState('');
   const [track, setTrack] = useState<'build' | 'dev'>('build');
   const [stepId, setStepId] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export function NewEntry({ config }: { config: PublicConfig }) {
         <label>
           Robot
           <select value={robot} onChange={(e) => setRobot(e.target.value)}>
-            {config.robots.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            <RobotOptions robots={config.robots} />
           </select>
         </label>
         <label>

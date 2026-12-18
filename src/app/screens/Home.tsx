@@ -2,6 +2,7 @@ import { errorText, signOut, type Me, type PublicConfig } from '../api';
 import { GameBanner } from '../components/GameBanner';
 import { QueueList } from '../components/QueueList';
 import { navigate } from '../router';
+import { mentorRobots, teamRobots } from '../../shared/robots';
 
 export function Home({ config, me }: { config: PublicConfig; me: Me }) {
   return (
@@ -13,13 +14,26 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
       <GameBanner />
       <h1>Which robot?</h1>
       <div className="robot-picker">
-        {config.robots.map((r) => (
+        {teamRobots(config.robots).map((r) => (
           <button key={r.id} style={{ borderColor: r.color }} onClick={() => navigate(`/capture/${r.id}`)}>
             <span className="dot" style={{ background: r.color }} />
             {r.name}
           </button>
         ))}
       </div>
+      {mentorRobots(config.robots).length > 0 && (
+        <details className="mentor-bots">
+          <summary>Mentor code</summary>
+          <p className="hint small">Mentors code ahead on mirrors of our robots. Notes about that code go here.</p>
+          <div className="links">
+            {mentorRobots(config.robots).map((r) => (
+              <button key={r.id} className="link" onClick={() => navigate(`/capture/${r.id}`)}>
+                <span className="dot" style={{ background: r.color }} /> {r.name}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
       <nav className="links">
         <button className="link" onClick={() => navigate('/today')}>Today's notes</button>
         <button className="link" onClick={() => navigate('/notebook')}>Notebook</button>

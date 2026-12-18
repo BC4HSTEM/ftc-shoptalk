@@ -179,6 +179,11 @@ export const TeamConfigSchema = z
           color: hexColor,
           /** Old or other ids that still mean this robot, e.g. ["mentors"] after a rename: old QR labels and queued captures keep working. */
           aliases: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'Use lowercase words')).default([]),
+          /**
+           * A mentor bot: the code mirror of this team robot (its id). Mentors have no robot of their own; they code
+           * ahead on a mirror the team can pull ideas from. Mentor bots are listed after the team's robots, smaller.
+           */
+          mirrors: id.optional(),
         }),
       )
       .min(1),
@@ -245,6 +250,14 @@ export const TeamConfigSchema = z
     const robotIds = c.robots.map((r) => r.id);
     const dupRobot = robotIds.find((r, i) => robotIds.indexOf(r) !== i);
     if (dupRobot) ctx.addIssue({ code: 'custom', path: ['robots'], message: `Robot id "${dupRobot}" is used twice` });
+
+    c.robots.forEach((r, i) => {
+      if (!r.mirrors) return;
+      const team = c.robots.find((t) => t.id === r.mirrors);
+      if (!team) ctx.addIssue({ code: 'custom', path: ['robots', i, 'mirrors'], message: `Unknown robot "${r.mirrors}" (robots: ${robotIds.join(', ')})` });
+      else if (team.mirrors) ctx.addIssue({ code: 'custom', path: ['robots', i, 'mirrors'], message: `"${r.mirrors}" is a mentor bot itself: mirror a team robot` });
+    });
+    if (c.robots.every((r) => r.mirrors)) ctx.addIssue({ code: 'custom', path: ['robots'], message: 'Add at least one team robot (without "mirrors")' });
 
     const subIds = c.subsystems.map((s) => s.id);
     const dupSub = subIds.find((s, i) => subIds.indexOf(s) !== i);
