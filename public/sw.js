@@ -3,8 +3,8 @@
 // - Built files: cache first (their names change on every release).
 // - /api/config: network first, fall back to the last saved copy.
 // - Other /api calls are never cached; the in-app queue retries them.
-const CACHE = 'shoptalk-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'shoptalk-v2';
+const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
