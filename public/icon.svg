@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
-  <title>ShopTalk: the Partytime carrot at work</title>
+  <title>ShopTalk: the Partytime carrot at work, in shop glasses</title>
   <defs>
     <!-- One outline drawing, drawn twice: a light "sticker" edge, then the dark ink line, like the team mascot. -->
     <g id="shape">
@@ -42,6 +42,15 @@
   <ellipse cx="278" cy="226" rx="17" ry="21" fill="#FEFEFE" stroke="#373435" stroke-width="6"/>
   <circle cx="237" cy="233" r="7" fill="#373435"/>
   <circle cx="283" cy="231" r="7" fill="#373435"/>
+  <!-- shop safety glasses: clear lenses, dark frame, side shields -->
+  <g stroke="#373435" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M190 214 L206 212" fill="none" stroke-width="8"/>
+    <path d="M304 210 L328 206" fill="none" stroke-width="8"/>
+    <rect x="204" y="200" width="54" height="54" rx="16" fill="#BFE3F7" fill-opacity="0.45" stroke-width="7"/>
+    <rect x="254" y="198" width="54" height="54" rx="16" fill="#BFE3F7" fill-opacity="0.45" stroke-width="7"/>
+    <path d="M204 206 C230 196 284 192 308 202" fill="none" stroke-width="9"/>
+  </g>
+  <path d="M214 214 L226 206 M264 212 L276 204" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
   <path d="M236 262 C246 286 270 286 280 260 C266 266 250 266 236 262 Z" fill="#373435" stroke="#373435" stroke-width="5" stroke-linejoin="round"/>
   <path d="M248 274 C254 280 264 280 270 272" fill="none" stroke="#E5675B" stroke-width="6" stroke-linecap="round"/>
 </svg>
