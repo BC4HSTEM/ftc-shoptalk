@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
-  <title>ShopTalk: the Partytime carrot at work, in shop glasses</title>
+  <title>ShopTalk: the Partytime carrot at work, in workshop goggles</title>
   <defs>
     <!-- One outline drawing, drawn twice: a light "sticker" edge, then the dark ink line, like the team mascot. -->
     <g id="shape">
@@ -42,15 +42,13 @@
   <ellipse cx="278" cy="226" rx="17" ry="21" fill="#FEFEFE" stroke="#373435" stroke-width="6"/>
   <circle cx="237" cy="233" r="7" fill="#373435"/>
   <circle cx="283" cy="231" r="7" fill="#373435"/>
-  <!-- shop safety glasses: clear lenses, dark frame, side shields -->
-  <g stroke="#373435" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M190 214 L206 212" fill="none" stroke-width="8"/>
-    <path d="M304 210 L328 206" fill="none" stroke-width="8"/>
-    <rect x="204" y="200" width="54" height="54" rx="16" fill="#BFE3F7" fill-opacity="0.45" stroke-width="7"/>
-    <rect x="254" y="198" width="54" height="54" rx="16" fill="#BFE3F7" fill-opacity="0.45" stroke-width="7"/>
-    <path d="M204 206 C230 196 284 192 308 202" fill="none" stroke-width="9"/>
-  </g>
-  <path d="M214 214 L226 206 M264 212 L276 204" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <!-- workshop goggles: elastic strap round the carrot, one wraparound lens, vents on the frame -->
+  <path d="M182 222 C190 214 196 212 202 212 M310 210 C318 210 326 212 333 218" fill="none" stroke="#373435" stroke-width="16" stroke-linecap="round"/>
+  <path d="M182 222 C190 214 196 212 202 212 M310 210 C318 210 326 212 333 218" fill="none" stroke="#4DB583" stroke-width="8" stroke-linecap="round"/>
+  <path d="M200 206 C206 192 306 188 314 202 C320 216 318 244 306 254 C290 262 272 258 262 250 C258 246 254 246 250 250 C240 260 218 264 206 256 C194 246 194 220 200 206 Z" fill="#BFE3F7" fill-opacity="0.5" stroke="#373435" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M208 212 C216 202 296 198 306 208 C310 220 308 238 300 246 C288 252 274 250 266 242 C260 236 252 236 246 242 C238 250 220 254 212 248 C204 240 204 222 208 212 Z" fill="none" stroke="#373435" stroke-width="3" stroke-opacity="0.55"/>
+  <g fill="#373435"><circle cx="232" cy="199" r="3.2"/><circle cx="248" cy="197" r="3.2"/><circle cx="264" cy="196.5" r="3.2"/><circle cx="280" cy="197" r="3.2"/></g>
+  <path d="M214 222 L228 210 M222 232 L232 223" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
   <path d="M236 262 C246 286 270 286 280 260 C266 266 250 266 236 262 Z" fill="#373435" stroke="#373435" stroke-width="5" stroke-linejoin="round"/>
   <path d="M248 274 C254 280 264 280 270 272" fill="none" stroke="#E5675B" stroke-width="6" stroke-linecap="round"/>
 </svg>
