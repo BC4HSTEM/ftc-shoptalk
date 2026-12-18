@@ -210,6 +210,15 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
           <a href={`/api/export/notebook.md?season=${season}`} download>Markdown (Docs, Canva)</a>
           {' · '}
           <a href={`/api/export/notebook.csv?season=${season}`} download>CSV (Sheets)</a>
+          {me.role === 'mentor' && (
+            <>
+              <br />
+              For Canva (published notes only):{' '}
+              <a href={`/api/admin/export/canva.csv?season=${season}`} download>Bulk Create CSV</a>
+              {' · '}
+              <a href={`/api/admin/export/notepad.html?season=${season}`} target="_blank" rel="noopener">Notepad to print as PDF</a>
+            </>
+          )}
         </p>
       )}
       {error && <p className="error">{error}</p>}

@@ -492,3 +492,35 @@ describe('publishing notes to the team website', () => {
     expect((await phone('10.0.0.79')('/api/public/notebook?season=nope')).status).toBe(400);
   });
 });
+
+describe('Canva exports', () => {
+  it('are for mentors, and carry only published notes', async () => {
+    const m = await mentorPhone();
+    const zoe = (await m('/api/admin/roster', { body: { name: 'Zoe' } })).body.person;
+    const p = phone('10.0.0.88');
+    await p('/api/join', { body: { code: JOIN } });
+    const shown = { ...capture(zoe.id), note: 'Canva published note' };
+    const hidden = { ...capture(zoe.id), note: 'Canva draft note' };
+    await p('/api/captures', { body: shown });
+    await p('/api/captures', { body: hidden });
+    await m(`/api/admin/captures/${shown.id}/publish`, { method: 'PUT', body: { published: true } });
+
+    expect((await p('/api/admin/export/canva.csv?season=2026-2027')).status).toBe(403);
+    expect((await phone('10.0.0.89')('/api/admin/export/notepad.html')).status).toBe(401);
+    expect((await m('/api/admin/export/canva.pdf')).status).toBe(404);
+    expect((await m('/api/admin/export/canva.csv?from=12-01')).status).toBe(400);
+
+    const csv = await m('/api/admin/export/canva.csv?season=2026-2027&from=2026-12-13&to=2026-12-13');
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get('content-disposition')).toBe('attachment; filename="notebook-canva-2026-2027-2026-12-13-to-2026-12-13.csv"');
+    expect(String(csv.body)).toMatch(/^\uFEFF?page,date,date_long,session_summary,bot,mechanism/);
+    expect(String(csv.body)).toContain('Canva published note (Zoe)');
+    expect(String(csv.body)).not.toContain('Canva draft note');
+
+    const html = await m('/api/admin/export/notepad.html?season=2026-2027');
+    expect(html.headers.get('content-type')).toMatch(/^text\/html/);
+    expect(html.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(String(html.body)).toContain('Canva published note');
+    expect(String(html.body)).not.toContain('Canva draft note');
+  });
+});

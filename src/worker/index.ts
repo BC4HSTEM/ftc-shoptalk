@@ -12,6 +12,7 @@ import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../sh
 import { resolveRobotId } from '../shared/robots';
 import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookEntry } from '../shared/notebook';
+import { canvaCsv, canvaPages, notepadHtml } from '../shared/canva';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
@@ -490,6 +491,31 @@ app.get('/api/export/:file{notebook\\.(md|csv)}', async (c) => {
   });
 });
 
+/**
+ * Mentors: the reviewed notebook for Canva. canva.csv is a Bulk Create file (one row per notebook page);
+ * notepad.html is a printable engineering notepad (one sheet per practice day) to save as PDF.
+ */
+app.get('/api/admin/export/:file{(canva\\.csv|notepad\\.html)}', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  const pages = canvaPages(await loadEntries(c, q), config);
+  const season = config.season?.id === q.season ? config.season : { id: q.season, name: q.season };
+  const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
+  if (c.req.param('file') === 'canva.csv') {
+    return c.body(canvaCsv(pages, config), 200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="notebook-canva-${q.season}${range}.csv"`,
+      'cache-control': 'no-store',
+    });
+  }
+  return c.body(notepadHtml(pages, season, config), 200, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy':
+      "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'",
+    'cache-control': 'no-store',
+  });
+});
+
 const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-DD';
 type NotebookQuery = { season: string; from: string; to: string };
 
@@ -501,7 +527,12 @@ function notebookQuery(c: C): NotebookQuery | null {
   return { season, from, to };
 }
 
-async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
+async function loadNotebook(c: C, q: NotebookQuery) {
+  return buildNotebook(await loadEntries(c, q), config);
+}
+
+/** Every notebook entry of a season (or a date range inside it), ungrouped. */
+async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<NotebookEntry[]> {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
@@ -580,7 +611,7 @@ async function loadNotebook(c: C, { season, from, to }: NotebookQuery) {
       at: String(r.measured_at),
     })),
   ];
-  return buildNotebook(entries, config);
+  return entries;
 }
 
 // ---------------------------------------------------------------- measurements
