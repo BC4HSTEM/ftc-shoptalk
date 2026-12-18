@@ -16,6 +16,7 @@ const entries: NotebookEntry[] = [
   {
     kind: 'capture', id: 'c1', robotId: 'green', subsystemId: 'intake', stepId: 'rapid-prototype', author: 'Maya',
     at: '2026-12-13T21:00:00Z', track: 'build', note: 'Widened the gap, "a lot"', transcript: null, hasAudio: true, photoCount: 2,
+    photoUrls: ['https://shoptalk.test/api/public/photos/c1/0', 'https://shoptalk.test/api/public/photos/c1/1'],
     publishedAt: '2026-12-14T01:00:00Z',
     party: { steps: { 'rapid-prototype': 'Widened the roller gap to 4 cm.', test: '9 of 10 pickups passed.' }, flags: [], model: 'm', checkedBy: 'Maya' },
   },
@@ -68,6 +69,7 @@ describe('canvaPages', () => {
     expect(p.partySteps).toBe('R · T · Y');
     expect(p.people).toEqual(['Maya', 'Sam']);
     expect(p.photos).toBe(2);
+    expect(p.photoUrls).toEqual(['https://shoptalk.test/api/public/photos/c1/0', 'https://shoptalk.test/api/public/photos/c1/1']);
     expect(JSON.stringify(pages)).not.toContain('Not reviewed yet');
     expect(JSON.stringify(pages)).not.toContain('UNCHECKED AI DRAFT');
   });
@@ -88,6 +90,21 @@ describe('canvaCsv', () => {
   it('quotes text with commas, quotes and line breaks', () => {
     expect(csv).toContain('"• Widened the gap, ""a lot"" (Maya)"');
     expect(csv).toContain('"Thursday, December 10, 2026"');
+  });
+  it('puts photo links in photo_1 … photo_4, and says how many there are', () => {
+    const cols = canvaColumns(config);
+    expect(cols).toEqual(expect.arrayContaining(['photos', 'photo_1', 'photo_2', 'photo_3', 'photo_4']));
+    const rows = csv.slice(1).trim().split('\r\n');
+    const green = rows.find((r) => r.includes('Green Bot · Intake'))!.split(',');
+    // The row has quoted cells with commas, so read the photo cells from the end (page_ref is last).
+    expect(green.slice(-6, -1)).toEqual(['2 photos', 'https://shoptalk.test/api/public/photos/c1/0', 'https://shoptalk.test/api/public/photos/c1/1', '', '']);
+  });
+  it('says when a page has more photos than columns, or photos that were never stored', () => {
+    const many = { ...(entries[1] as Extract<NotebookEntry, { kind: 'capture' }>), photoCount: 7,
+      photoUrls: Array.from({ length: 6 }, (_, n) => `https://shoptalk.test/api/public/photos/c1/${n}`) };
+    const out = canvaCsv(canvaPages([many], config), config);
+    expect(out).toContain('"7 photos, 2 more in ShopTalk, 1 not stored"');
+    expect(out).not.toContain('photos/c1/4');
   });
   it('guards formulas but leaves ordinary text alone', () => {
     expect(canvaCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
@@ -121,6 +138,10 @@ describe('notepadHtml', () => {
     expect(html).toContain('Engineering notepad · 2026-2027 BIOBUZZ');
     expect(html.match(/class="tab on"/g)?.length).toBeGreaterThan(0);
     expect(html).not.toMatch(/<script/i);
+  });
+  it('shows the photos of published notes', () => {
+    expect(html).toContain('<img src="https://shoptalk.test/api/public/photos/c1/0" alt="Green Bot Intake, photo 1"');
+    expect(html.match(/<img /g)).toHaveLength(2);
   });
   it('escapes words', () => {
     const evil: NotebookEntry[] = [{ ...(entries[1] as Extract<NotebookEntry, { kind: 'capture' }>), note: '<img src=x onerror=alert(1)>', party: null }];

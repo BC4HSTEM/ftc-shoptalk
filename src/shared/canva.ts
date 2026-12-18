@@ -8,7 +8,8 @@
  *
  * Reviewed means: a note a mentor published (publishedAt), with only the PARTY entry a student checked (never an
  * unchecked AI draft); PARTY commits (they passed the commit check); and measurements (numbers, not words).
- * No audio, no photos (only how many there are), and authors are roster names, which are first names.
+ * Photos of published notes come as their public links (the ones the team website uses). No audio, and authors
+ * are roster names, which are first names.
  * Pure: it takes the entries `loadNotebook` reads, so it can be tested with fixtures.
  */
 import type { ResolvedConfig } from './config/schema';
@@ -19,6 +20,8 @@ import { buildNotebook, type NotebookDay, type NotebookEntry } from './notebook'
 export const CANVA_CELL_LIMIT = 600;
 /** Longest one-line cell (summaries). */
 export const CANVA_LINE_LIMIT = 220;
+/** Photo columns in the CSV (photo_1 …); Canva Bulk Create fills one image frame per column. */
+export const CANVA_PHOTO_COLUMNS = 4;
 
 /** Only what a mentor or a check has reviewed. */
 export function reviewedEntries(entries: NotebookEntry[]): NotebookEntry[] {
@@ -61,6 +64,8 @@ export interface CanvaPage {
   rootCause: string[];
   people: string[];
   photos: number;
+  /** Links to the page's photos (published notes only), oldest first. */
+  photoUrls: string[];
   pageRef: string;
 }
 
@@ -87,7 +92,7 @@ export function canvaPages(entries: NotebookEntry[], config: ResolvedConfig): Ca
     const p: CanvaPage = {
       page: pages.length + 1, date: d.date, dateLong: longDate(d.date), sessionSummary: d.overview, bot, mechanism,
       partySteps: '', partyStep: '', partyStepName: '', summary: '', steps,
-      dev: [], build: [], measurements: [], next: [], rootCause: [], people: [], photos: 0,
+      dev: [], build: [], measurements: [], next: [], rootCause: [], people: [], photos: 0, photoUrls: [],
       pageRef: `${d.date} · ${bot} · ${mechanism}`,
     };
     const count: Record<string, number> = {};
@@ -101,7 +106,10 @@ export function canvaPages(entries: NotebookEntry[], config: ResolvedConfig): Ca
         continue;
       }
       const text = words(e);
-      if (e.kind === 'capture') p.photos += e.photoCount;
+      if (e.kind === 'capture') {
+        p.photos += e.photoCount;
+        p.photoUrls.push(...(e.photoUrls ?? []));
+      }
       if (e.kind === 'capture' && e.party) {
         for (const id of stepIds) {
           const t = e.party.steps[id];
@@ -144,7 +152,8 @@ export function canvaColumns(config: ResolvedConfig): string[] {
   return [
     'page', 'date', 'date_long', 'session_summary', 'bot', 'mechanism', 'party_steps', 'party_step', 'party_step_name', 'summary',
     ...config.process.steps.map((s) => `${s.letter.toLowerCase()}_notes`),
-    'dev_notes', 'build_notes', 'measurements', 'next_steps', 'root_cause', 'team_members', 'photos', 'page_ref',
+    'dev_notes', 'build_notes', 'measurements', 'next_steps', 'root_cause', 'team_members', 'photos',
+    ...Array.from({ length: CANVA_PHOTO_COLUMNS }, (_, i) => `photo_${i + 1}`), 'page_ref',
   ];
 }
 
@@ -174,6 +183,18 @@ export function bulletCell(items: string[], limit = CANVA_CELL_LIMIT): string {
   return out;
 }
 
+/** "3 photos", plus which ones are not in the photo columns or not stored. */
+function photoNote(p: CanvaPage): string {
+  if (!p.photos) return '';
+  const extra = p.photoUrls.length - CANVA_PHOTO_COLUMNS;
+  const missing = p.photos - p.photoUrls.length;
+  return [
+    plural(p.photos, 'photo'),
+    extra > 0 && `${extra} more in ShopTalk`,
+    missing > 0 && `${missing} not stored`,
+  ].filter(Boolean).join(', ');
+}
+
 /** The Bulk Create CSV: UTF-8 with a byte-order mark (so Excel and Sheets read accents), CRLF line ends. */
 export function canvaCsv(pages: CanvaPage[], config: ResolvedConfig): string {
   const head = canvaColumns(config);
@@ -182,7 +203,8 @@ export function canvaCsv(pages: CanvaPage[], config: ResolvedConfig): string {
     clip(p.summary, CANVA_LINE_LIMIT),
     ...config.process.steps.map((s) => bulletCell(p.steps[s.id] ?? [])),
     bulletCell(p.dev), bulletCell(p.build), bulletCell(p.measurements), bulletCell(p.next), bulletCell(p.rootCause),
-    p.people.join(', '), p.photos ? plural(p.photos, 'photo') + ' in ShopTalk' : '', p.pageRef,
+    p.people.join(', '), photoNote(p),
+    ...Array.from({ length: CANVA_PHOTO_COLUMNS }, (_, i) => p.photoUrls[i] ?? ''), p.pageRef,
   ]);
   return `﻿${[head.join(','), ...rows.map((r) => r.map(canvaCell).join(','))].join('\r\n')}\r\n`;
 }
@@ -218,12 +240,13 @@ export function notepadHtml(pages: CanvaPage[], season: { id: string; name: stri
           .join('');
         return `<section class="block">
   <h3>${esc(p.bot)} <span>· ${esc(p.mechanism)}</span></h3>
-  <p class="meta">${esc(p.summary)}${p.photos ? ` ${esc(plural(p.photos, 'photo'))} in ShopTalk.` : ''}</p>
+  <p class="meta">${esc(p.summary)}${p.photos > p.photoUrls.length ? ` ${esc(plural(p.photos - p.photoUrls.length, 'photo'))} not stored.` : ''}</p>
   ${stepRows ? `<div class="steps">${stepRows}</div>` : ''}
   <div class="cols"><div><h4>Dev (code)</h4>${list(p.dev)}</div><div><h4>Build</h4>${list(p.build)}</div></div>
   ${p.measurements.length ? `<h4>Measurements</h4>${list(p.measurements)}` : ''}
   ${p.rootCause.length ? `<h4>Root cause</h4>${list(p.rootCause)}` : ''}
   ${p.next.length ? `<h4>Next</h4>${list(p.next)}` : ''}
+  ${p.photoUrls.length ? `<div class="photos">${p.photoUrls.map((u, i) => `<img src="${esc(u)}" alt="${esc(`${p.bot} ${p.mechanism}, photo ${i + 1}`)}" loading="eager">`).join('')}</div>` : ''}
 </section>`;
       })
       .join('\n');
@@ -276,6 +299,8 @@ h4 { margin: 8px 0 2px; font-size: 9pt; letter-spacing: .06em; text-transform: u
 ul { margin: 2px 0; padding-left: 1.1em; }
 li { margin: 1px 0; }
 .none { margin: 2px 0; color: #9a938a; }
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.photos img { width: 100%; height: 1.7in; object-fit: cover; border-radius: 6px; border: 1px solid #e3dccb; break-inside: avoid; }
 footer { position: absolute; bottom: 0.35in; left: 0.6in; font-size: 8pt; color: #9a938a; }
 @media print { body { background: none; } .hint { display: none; } .sheet { margin: 0; box-shadow: none; } }
 </style></head>

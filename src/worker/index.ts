@@ -531,12 +531,23 @@ async function loadNotebook(c: C, q: NotebookQuery) {
   return buildNotebook(await loadEntries(c, q), config);
 }
 
+/**
+ * The public links to a note's stored photos: the same links the team website's notebook uses, so only
+ * published notes get them (the photo route refuses anything unpublished). None without photo storage.
+ */
+function photoLinks(c: C, r: Record<string, string | number | null>): string[] {
+  if (!c.env.MEDIA || !r.published_at) return [];
+  const base = new URL(c.req.url).origin;
+  const media = JSON.parse(String(r.media ?? '[]')) as string[];
+  return media.map((_, n) => `${base}/api/public/photos/${r.id}/${n}`);
+}
+
 /** Every notebook entry of a season (or a date range inside it), ungrouped. */
 async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<NotebookEntry[]> {
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
-              party, party_flags, party_model, party_checked_by, published_at
+              media, party, party_flags, party_model, party_checked_by, published_at
          FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(season, from, to)
@@ -568,6 +579,7 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
       transcript: (r.transcript as string) ?? null,
       hasAudio: Boolean(r.has_audio),
       photoCount: Number(r.photo_count ?? 0),
+      photoUrls: photoLinks(c, r),
       publishedAt: (r.published_at as string) ?? null,
       party: r.party
         ? {
