@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { getAuthor, type Person, type PublicConfig } from '../api';
 import { NamePicker } from '../components/NamePicker';
-import { downscalePhoto } from '../media';
+import { MediaPicker } from '../components/MediaPicker';
 import { enqueue } from '../queue';
 import { navigate } from '../router';
 
@@ -25,13 +25,13 @@ export function NewEntry({ config }: { config: PublicConfig }) {
   const [stepId, setStepId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [photos, setPhotos] = useState<Blob[]>([]);
+  const [videos, setVideos] = useState<Blob[]>([]);
   const [saved, setSaved] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   if (!author) return <NamePicker onPicked={setAuthor} />;
   const subsystems = config.subsystems.filter((s) => !s.robots || s.robots.includes(robot));
   const step = config.process.steps.find((s) => s.id === stepId);
-  const canSave = Boolean(step) && (note.trim() || photos.length > 0) && when;
+  const canSave = Boolean(step) && (note.trim() || photos.length > 0 || videos.length > 0) && when;
 
   async function save() {
     if (!step || !author) return;
@@ -47,12 +47,15 @@ export function NewEntry({ config }: { config: PublicConfig }) {
         hasAudio: false,
         track,
         photoCount: photos.length,
+        videoCount: videos.length,
       },
       audio: null,
       photos,
+      videos,
     });
     setNote('');
     setPhotos([]);
+    setVideos([]);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }
@@ -122,30 +125,8 @@ export function NewEntry({ config }: { config: PublicConfig }) {
           What happened
           <textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} placeholder="Answer the questions above in a few sentences." />
         </label>
-        <div className="wide photos">
-          {photos.map((p, i) => (
-            <button type="button" key={i} className="add-photo" onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} title="Remove">
-              📷<span>remove</span>
-            </button>
-          ))}
-          {photos.length < config.capture.maxPhotos && (
-            <button type="button" className="add-photo" onClick={() => fileInput.current?.click()}>
-              📷<span>Photo</span>
-            </button>
-          )}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={async (e) => {
-              const files = [...(e.target.files ?? [])].slice(0, config.capture.maxPhotos - photos.length);
-              const shrunk = await Promise.all(files.map((f) => downscalePhoto(f)));
-              setPhotos((p) => [...p, ...shrunk]);
-              e.target.value = '';
-            }}
-          />
+        <div className="wide">
+          <MediaPicker config={config} photos={photos} setPhotos={setPhotos} videos={videos} setVideos={setVideos} />
         </div>
         <button type="submit" className="wide" disabled={!canSave}>Save entry</button>
       </form>

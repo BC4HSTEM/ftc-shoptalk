@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getAuthor, setAuthor, type PublicConfig } from '../api';
 import { Recorder } from '../components/Recorder';
 import { NamePicker } from '../components/NamePicker';
 import { QueueList } from '../components/QueueList';
-import { downscalePhoto, buzz } from '../media';
+import { MediaPicker } from '../components/MediaPicker';
+import { buzz } from '../media';
 import { enqueue } from '../queue';
 import { navigate } from '../router';
 
@@ -18,9 +19,9 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   const [track, setTrack] = useState<'build' | 'dev'>('build');
   const [audio, setAudio] = useState<Blob | null>(null);
   const [photos, setPhotos] = useState<Blob[]>([]);
+  const [videos, setVideos] = useState<Blob[]>([]);
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => setSubId(subsystemId), [subsystemId]);
 
@@ -35,15 +36,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   if (!author) return <NamePicker onPicked={setAuthorState} />;
 
   const step = config.process.steps.find((s) => s.id === stepId);
-  const canSend = Boolean(step) && (audio || photos.length > 0 || note.trim());
-
-  async function addPhotos(files: FileList | null) {
-    if (!files) return;
-    const room = config.capture.maxPhotos - photos.length;
-    const shrunk = await Promise.all([...files].slice(0, room).map((f) => downscalePhoto(f)));
-    setPhotos((p) => [...p, ...shrunk]);
-    if (fileInput.current) fileInput.current.value = '';
-  }
+  const canSend = Boolean(step) && (audio || photos.length > 0 || videos.length > 0 || note.trim());
 
   async function send() {
     if (!step || !author) return;
@@ -59,13 +52,16 @@ export function Capture({ config, robotId, subsystemId }: Props) {
         hasAudio: Boolean(audio),
         track,
         photoCount: photos.length,
+        videoCount: videos.length,
       },
       audio,
       photos,
+      videos,
     });
     buzz([30, 60, 30]);
     setAudio(null);
     setPhotos([]);
+    setVideos([]);
     setNote('');
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
@@ -146,17 +142,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
           </section>
 
           <section>
-            <div className="photos">
-              {photos.map((p, i) => (
-                <PhotoThumb key={i} blob={p} onRemove={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} />
-              ))}
-              {photos.length < config.capture.maxPhotos && (
-                <button className="add-photo" onClick={() => fileInput.current?.click()}>
-                  📷<span>Photo</span>
-                </button>
-              )}
-            </div>
-            <input ref={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => void addPhotos(e.target.files)} />
+            <MediaPicker config={config} photos={photos} setPhotos={setPhotos} videos={videos} setVideos={setVideos} />
           </section>
 
           <section>
@@ -173,16 +159,5 @@ export function Capture({ config, robotId, subsystemId }: Props) {
 
       <QueueList config={config} robotId={robotId} />
     </main>
-  );
-}
-
-function PhotoThumb({ blob, onRemove }: { blob: Blob; onRemove: () => void }) {
-  const [url] = useState(() => URL.createObjectURL(blob));
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return (
-    <div className="thumb">
-      <img src={url} alt="" />
-      <button onClick={onRemove} aria-label="Remove photo">×</button>
-    </div>
   );
 }

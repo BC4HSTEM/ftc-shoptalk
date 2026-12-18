@@ -30,19 +30,21 @@ afterAll(() => proxy?.dispose());
 /** A tiny client that keeps the session cookie, like a phone's browser. */
 function phone(ip = '10.0.0.1') {
   let cookie = '';
-  return async (path: string, init: { method?: string; body?: unknown } = {}) => {
+  return async (path: string, init: { method?: string; body?: unknown; raw?: Uint8Array; headers?: Record<string, string> } = {}) => {
     const res = await app.request(
       path,
       {
-        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        method: init.method ?? (init.body === undefined && init.raw === undefined ? 'GET' : 'POST'),
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}), ...init.headers },
+        body: (init.raw as BodyInit | undefined) ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       },
       env,
     );
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
-    const json = (res.headers.get('content-type') ?? '').includes('json');
+    const type = res.headers.get('content-type') ?? '';
+    if (/^(image|video)\//.test(type)) return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) as unknown as Record<string, any>, setCookie: set, headers: res.headers };
+    const json = type.includes('json');
     return { status: res.status, body: (json ? await res.json() : await res.text()) as Record<string, any>, setCookie: set, headers: res.headers };
   };
 }
@@ -522,5 +524,103 @@ describe('Canva exports', () => {
     expect(html.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(String(html.body)).toContain('Canva published note');
     expect(String(html.body)).not.toContain('Canva draft note');
+  });
+});
+
+describe('photos and videos', () => {
+  const bytes = (n: number) => Uint8Array.from({ length: n }, (_, i) => i % 251);
+
+  it('uploads, needs a mentor’s approval to be public, plays in pieces, and keeps videos out of Canva', async () => {
+    expect(env.MEDIA, 'the test needs the local R2 bucket').toBeTruthy();
+    const m = await mentorPhone();
+    const cam = (await m('/api/admin/roster', { body: { name: 'Cam' } })).body.person;
+    const p = phone('10.0.0.91');
+    await p('/api/join', { body: { code: JOIN } });
+    const c = { ...capture(cam.id), note: 'Media test note', photoCount: 1, videoCount: 1 };
+    expect((await p('/api/captures', { body: c })).status).toBe(200);
+    expect((await p('/api/captures', { body: { ...capture(cam.id), videoCount: 9 } })).status).toBe(400);
+
+    const put = (kind: string, n: number, type: string, size: number) =>
+      p(`/api/captures/${c.id}/${kind}/${n}`, { method: 'PUT', raw: bytes(size), headers: { 'content-type': type } });
+    expect((await put('photos', 0, 'video/mp4', 10)).status).toBe(415);
+    expect((await put('videos', 0, 'image/jpeg', 10)).status).toBe(415);
+    expect((await put('videos', 1, 'video/mp4', 10)).status).toBe(400);
+    expect((await put('photos', 0, 'image/jpeg', 500)).status).toBe(200);
+    expect((await put('videos', 0, 'video/mp4', 1000)).status).toBe(200);
+
+    // The team sees everything; strangers nothing.
+    const photo = await p(`/api/media/${c.id}/photo/0`);
+    expect(photo.status).toBe(200);
+    expect((photo.body as unknown as Uint8Array).length).toBe(500);
+    expect((await phone('10.0.0.92')(`/api/media/${c.id}/photo/0`)).status).toBe(401);
+    expect((await p(`/api/media/${c.id}/audio/0`)).status).toBe(404);
+
+    // Ranges, for iPhone Safari's video player.
+    const part = await p(`/api/media/${c.id}/video/0`, { headers: { range: 'bytes=10-19' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 10-19/1000');
+    expect(part.headers.get('accept-ranges')).toBe('bytes');
+    expect([...(part.body as unknown as Uint8Array)]).toEqual([...bytes(1000).slice(10, 20)]);
+    expect((await p(`/api/media/${c.id}/video/0`, { headers: { range: 'bytes=-100' } })).headers.get('content-range')).toBe('bytes 900-999/1000');
+    expect((await p(`/api/media/${c.id}/video/0`, { headers: { range: 'bytes=5000-' } })).status).toBe(416);
+
+    // Published but not approved: nothing public.
+    await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: true } });
+    const open = phone('10.0.0.93');
+    expect((await open(`/api/public/photos/${c.id}/0`)).status).toBe(404);
+    expect((await open(`/api/public/videos/${c.id}/0`)).status).toBe(404);
+    const entry = () => open('/api/public/notebook?season=2026-2027').then((r) => r.body.entries.find((e: { id: string }) => e.id === c.id));
+    expect(await entry()).toMatchObject({ photos: [], videos: [] });
+
+    // Only mentors approve.
+    expect((await p(`/api/admin/media/${c.id}/photo/0`, { method: 'PATCH', body: { approved: true } })).status).toBe(403);
+    expect((await m(`/api/admin/media/${c.id}/photo/0`, { method: 'PATCH', body: { approved: 'yes' } })).status).toBe(400);
+    expect((await m(`/api/admin/media/${c.id}/photo/7`, { method: 'PATCH', body: { approved: true } })).status).toBe(404);
+    expect((await m(`/api/admin/media/${c.id}/photo/0`, { method: 'PATCH', body: { approved: true } })).body.approvedAt).toBeTruthy();
+    expect((await m(`/api/admin/media/${c.id}/video/0`, { method: 'PATCH', body: { approved: true } })).status).toBe(200);
+
+    expect((await open(`/api/public/photos/${c.id}/0`)).status).toBe(200);
+    expect((await open(`/api/public/videos/${c.id}/0`, { headers: { range: 'bytes=0-1' } })).status).toBe(206);
+    const e = await entry();
+    expect(e.photos).toEqual([expect.stringMatching(new RegExp(`/api/public/photos/${c.id}/0$`))]);
+    expect(e.videos).toEqual([expect.stringMatching(new RegExp(`/api/public/videos/${c.id}/0$`))]);
+
+    // The notebook shows each item's approval; Canva gets the approved photo, never the video.
+    expect(JSON.stringify((await m('/api/notebook?season=2026-2027')).body)).toContain('"kind":"video","n":0');
+    const csv = String((await m('/api/admin/export/canva.csv?season=2026-2027')).body);
+    expect(csv).toContain(`/api/public/photos/${c.id}/0`);
+    expect(csv).not.toContain('/api/public/videos/');
+    const html = String((await m('/api/admin/export/notepad.html?season=2026-2027')).body);
+    expect(html).toContain(`/api/public/photos/${c.id}/0`);
+    expect(html).not.toMatch(/videos\/|<video/);
+
+    // Hidden again, or the note taken down: gone from the public routes.
+    await m(`/api/admin/media/${c.id}/photo/0`, { method: 'PATCH', body: { approved: false } });
+    expect((await open(`/api/public/photos/${c.id}/0`)).status).toBe(404);
+    await m(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: false } });
+    expect((await open(`/api/public/videos/${c.id}/0`)).status).toBe(404);
+    expect((await open('/api/public/videos/nope/0')).status).toBe(404);
+  }, 30_000);
+
+  it('the migration keeps photos already on the website approved', async () => {
+    const id = crypto.randomUUID();
+    const draft = crypto.randomUUID();
+    for (const [cid, pub] of [[id, '2026-12-14T01:00:00Z'], [draft, null]] as const) {
+      await env.DB.prepare(
+        `INSERT INTO captures (id, robot_id, step_id, author, captured_at, session_date, season, track, has_audio, photo_count, media, published_at)
+         VALUES (?, 'green', 'test', 'Old', '2026-12-01T20:00:00Z', '2026-12-01', '2026-2027', 'build', 0, 2, ?, ?)`,
+      )
+        .bind(cid, JSON.stringify([`captures/${cid}/0.jpg`, `captures/${cid}/1.jpg`]), pub)
+        .run();
+    }
+    const sql = readFileSync('migrations/0012_capture_media.sql', 'utf8').replace(/--.*$/gm, '');
+    const backfill = sql.split(';').map((x) => x.trim()).find((x) => x.startsWith('INSERT'))!;
+    await env.DB.prepare(backfill).run();
+    const { results } = await env.DB.prepare('SELECT capture_id, n, key, approved_at FROM capture_media WHERE capture_id IN (?, ?) ORDER BY capture_id = ? DESC, n')
+      .bind(id, draft, id)
+      .all<{ capture_id: string; n: number; key: string; approved_at: string | null }>();
+    expect(results.map((r) => [r.capture_id === id, r.n, r.key.endsWith(`${r.n}.jpg`), Boolean(r.approved_at)])).toEqual([
+      [true, 0, true, true], [true, 1, true, true], [false, 0, true, false], [false, 1, true, false],
+    ]);
   });
 });

@@ -34,13 +34,15 @@ End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice
    Or, from your fork: `npx wrangler login && npm run deploy`. The database is created automatically.
 
 ### Photos (optional storage)
-Photos are stored in Cloudflare **R2**, which needs a payment method on your Cloudflare account. The free allowance is 10 GB, far more than a team uses in a season.
+Photos and short videos are stored in Cloudflare **R2**, which needs a payment method on your Cloudflare account. The free allowance is 10 GB, far more than a team uses in a season (a 30-second video recorded in the app is about 10 MB).
+
+**Each photo and video needs a mentor's approval** (Approve under it in the Notebook) before it is public. The team website shows a published note's approved photos and videos; the Canva exports get approved photos only, never videos. Joined phones can see and play all of the team's media. Add media with 📷 (camera), 🎬 (a short video recorded in the app, up to `capture.maxVideoSeconds`, default 30 s) or 🎞 Library (photos and videos already on the phone, or files such as an FTC Dashboard snapshot on a laptop).
 - **To turn it on:** an account owner enables R2 once in the Cloudflare dashboard (R2 object storage → Purchase R2 Plan, $0/month). Then create the bucket. `wrangler.jsonc` already connects it:
 ```bash
 npx wrangler r2 bucket create shoptalk-media
 npm run deploy
 ```
-- **Without R2:** delete the `"r2_buckets"` line in `wrangler.jsonc` before deploying. Photos then stay on the builder's phone, and the app marks them "stored on this phone".
+- **Without R2:** delete the `"r2_buckets"` line in `wrangler.jsonc` before deploying. Photos and videos then stay on the builder's phone, and the app marks them "kept on this phone".
 
 ### Sign-in: join code, roster and mentor PIN
 Set two secrets once. Pick a join code that's easy to type but not guessable (e.g. three words), and a different mentor PIN:
@@ -91,7 +93,7 @@ If someone pastes a real URL or key into the config, the check refuses it.
 ### Privacy (students are minors)
 - Voice is transcribed **on the phone** by default, so audio never leaves the device.
 - Cloud AI plug-ins (Workers AI, OpenAI or Groq Whisper, Claude, etc.) stay disabled until you set `privacy.cloudAiAllowed: true`. Get your team's and parents' approval first.
-- **PARTY drafts (`summarizer: workers-ai`).** After a capture's words arrive, Cloudflare Workers AI (on the account that already hosts ShopTalk) sorts them into a draft PARTY entry shown under the original words. The phone asks for the draft and it arrives in 10–30 seconds. If the phone closed first, the server drafts the note within 10 minutes. A note without a draft also has a **✨ Sort into PARTY with AI** button in the Notebook. Only the words are sent: never audio, photos or the author's name. Every number in the draft is checked against the words, and any it can't find is highlighted. Students check each draft in the Notebook (Check and edit → pick your name → Save); a checked entry shows "checked by …" and is never redrafted. Without a draft (AI off, or a short note) anyone can write the PARTY entry by hand. Each note uses about 30–45 of the 10,000 free daily neurons. To switch it off, set `cloudAiAllowed` to false; to cut it off at the platform too, remove the `ai` binding from `wrangler.jsonc`.
+- **PARTY drafts (`summarizer: workers-ai`).** After a capture's words arrive, Cloudflare Workers AI (on the account that already hosts ShopTalk) sorts them into a draft PARTY entry shown under the original words. The phone asks for the draft and it arrives in 10–30 seconds. If the phone closed first, the server drafts the note within 10 minutes. A note without a draft also has a **✨ Sort into PARTY with AI** button in the Notebook. Only the words are sent: never audio, photos, videos or the author's name. Every number in the draft is checked against the words, and any it can't find is highlighted. Students check each draft in the Notebook (Check and edit → pick your name → Save); a checked entry shows "checked by …" and is never redrafted. Without a draft (AI off, or a short note) anyone can write the PARTY entry by hand. Each note uses about 30–45 of the 10,000 free daily neurons. To switch it off, set `cloudAiAllowed` to false; to cut it off at the platform too, remove the `ai` binding from `wrangler.jsonc`.
 - Uploaded audio is deleted right after transcription (`audioRetentionHours: 0`), and `photoRetentionDays` says how long photos are kept (this team: 365, a whole season for the notebook). Nothing deletes photos automatically yet, so treat it as the team's promise until that is built.
 - Follow your program's youth-protection and media policies.
 
@@ -99,7 +101,7 @@ If someone pastes a real URL or key into the config, the check refuses it.
 1. Scan the QR label on the robot, or open ShopTalk from the home screen.
 2. Tap your name, which is remembered on that phone.
 3. Pick the **step** (P, A, R, T or Y). The coaching questions appear.
-4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos or a typed note if you like.
+4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos, a short video or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
 ## Game Watch

@@ -29,19 +29,19 @@ export function QueueList({ config, robotId }: { config: PublicConfig; robotId?:
       <ul>
         {items.map((i) => {
           const step = config.process.steps.find((s) => s.id === i.meta.stepId);
-          const onPhone = i.photoStates.filter((s) => s === 'on-phone').length;
+          const onPhone = [...i.photoStates, ...(i.videoStates ?? [])].filter((s) => s === 'on-phone').length;
           return (
             <li key={i.meta.id}>
               <span className="mini-tile" style={{ background: step?.color }}>{step?.letter ?? '?'}</span>
               <span className="what">
-                {[i.meta.hasAudio && '🎙', i.photos.length > 0 && `📷×${i.photos.length}`, i.meta.note && '✎'].filter(Boolean).join(' ')}
+                {[i.meta.hasAudio && '🎙', i.photos.length > 0 && `📷×${i.photos.length}`, (i.videos?.length ?? 0) > 0 && `🎬×${i.videos!.length}`, i.meta.note && '✎'].filter(Boolean).join(' ')}
                 {i.meta.subsystemId && <small> · {i.meta.subsystemId}</small>}
                 {i.transcript && <small className="said">“{i.transcript}”</small>}
                 {transcriptStateOf(i) === 'working' && <small className="said">transcribing…</small>}
               </span>
               <span className={`status ${i.status}`} title={i.error}>
                 {i.status === 'queued' ? 'waiting' : i.status === 'sent' ? 'sent ✓' : 'rejected'}
-                {onPhone > 0 && <small> · photos stored on this phone</small>}
+                {onPhone > 0 && <small> · photos or videos kept on this phone</small>}
               </span>
             </li>
           );

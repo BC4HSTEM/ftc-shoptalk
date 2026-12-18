@@ -18,7 +18,13 @@ export interface NotebookCapture {
   transcript: string | null;
   hasAudio: boolean;
   photoCount: number;
-  /** Links to the photos, set only for published notes when photo storage is on (the public photo links). */
+  videoCount?: number;
+  /** Stored photos and videos (n is their number on the capture), each with its mentor approval. */
+  media?: { kind: 'photo' | 'video'; n: number; approvedAt: string | null }[];
+  /**
+   * Public links to the approved photos of a published note (photo storage on). Exports such as Canva use
+   * these; videos are never exported.
+   */
   photoUrls?: string[];
   /** When a mentor published it to the team website (null: not published). */
   publishedAt?: string | null;

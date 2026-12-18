@@ -22,10 +22,12 @@ Only reviewed entries:
 | PARTY commits | always (GitHub already checked their format) |
 | Measurements | always (numbers, with pass or fail) |
 
-Photos of published notes are included as links: the same public links the team website's notebook already
-uses, so the export shares nothing new. A note that isn't published has no photo links, and the photo link
-stops working if a mentor unpublishes the note. Photos need ShopTalk's photo storage (R2); photos kept only
-on a phone are counted but not included.
+Photos a mentor **approved** (the Approve button under each photo in the notebook) of published notes are
+included as links: the same public links the team website's notebook uses, so the export shares nothing new.
+A photo link stops working if a mentor hides the photo or unpublishes the note. Photos need ShopTalk's photo
+storage (R2); photos not approved, or kept only on a phone, are counted but not included.
+
+**Videos never go to Canva.** Approved videos of published notes are only on the team website.
 
 No audio, no join code and no PIN. Names are roster names, which are first names only.
 
@@ -46,8 +48,8 @@ for the field build). Its columns become Canva's data fields:
 | `dev_notes`, `build_notes` | code work and hardware work, one bullet each, with who did it |
 | `measurements` | each measurement with its target and pass or fail |
 | `next_steps`, `root_cause` | from PARTY commits |
-| `team_members`, `photos` | first names; how many photos the page has ("6 photos, 2 more in ShopTalk") |
-| `photo_1` … `photo_4` | links to the page's first four photos, oldest first (empty when there are fewer) |
+| `team_members`, `photos` | first names; how many photos the page has ("6 photos, 2 more in ShopTalk, 1 not approved or not uploaded") |
+| `photo_1` … `photo_4` | links to the page's first four approved photos, oldest first (empty when there are fewer) |
 
 Long text is cut at a word with "…" so it fits a text box: 600 characters for the notes columns, 220 for the
 summaries. The full words stay in ShopTalk and in the Markdown export.

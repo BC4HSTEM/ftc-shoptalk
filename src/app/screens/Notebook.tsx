@@ -15,7 +15,7 @@ const MentorMode = createContext(false);
 
 /**
  * Whether a note is on the team website. Mentors publish or take it down; everyone sees the badge.
- * Only published notes (and, with photo storage on, their photos) are public.
+ * Only published notes are public, with only the photos and videos a mentor approved (MediaStrip).
  */
 function Publish({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture' }> }) {
   const mentor = useContext(MentorMode);
@@ -38,10 +38,67 @@ function Publish({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture' }>
   return (
     <>
       {' · '}
-      <button className="link small" disabled={busy} onClick={toggle} title={at ? 'Take this note off the team website' : 'Show this note (first name, words, photos) on the team website'}>
+      <button className="link small" disabled={busy} onClick={toggle} title={at ? 'Take this note off the team website' : 'Show this note (first name, words, approved photos and videos) on the team website'}>
         {at ? 'On the website: take down' : 'Publish to website'}
       </button>
       {error && <span className="error"> {error}</span>}
+    </>
+  );
+}
+
+type MediaItem = NonNullable<Extract<NotebookEntry, { kind: 'capture' }>['media']>[number];
+
+/**
+ * A note's photos and videos, for the team (tap to open or play). Mentors approve each one: the team website
+ * shows a note's approved photos and videos once the note is published, and Canva gets approved photos only.
+ */
+function MediaStrip({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture' }> }) {
+  const mentor = useContext(MentorMode);
+  const [items, setItems] = useState<MediaItem[]>(entry.media ?? []);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!items.length) return null;
+  const toggle = async (m: MediaItem) => {
+    const k = `${m.kind}${m.n}`;
+    setBusy(k);
+    setError(null);
+    try {
+      const r = await api<{ approvedAt: string | null }>(`/api/admin/media/${entry.id}/${m.kind}/${m.n}`, { method: 'PATCH', body: { approved: !m.approvedAt } });
+      setItems((all) => all.map((x) => (x === m ? { ...x, approvedAt: r.approvedAt } : x)));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <div className="media-strip">
+        {items.map((m) => {
+          const src = `/api/media/${entry.id}/${m.kind}/${m.n}`;
+          return (
+            <div className="media-item" key={`${m.kind}${m.n}`}>
+              {m.kind === 'video' ? (
+                <video src={src} controls playsInline preload="metadata" />
+              ) : (
+                <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={`Photo ${m.n + 1}`} loading="lazy" /></a>
+              )}
+              {(mentor || m.approvedAt) && <span className={`badge${m.approvedAt ? '' : ' off'}`}>{m.approvedAt ? 'approved' : 'not approved'}</span>}
+              {mentor && (
+                <button className="small" disabled={busy === `${m.kind}${m.n}`} onClick={() => void toggle(m)}>
+                  {m.approvedAt ? 'Hide' : 'Approve'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {mentor && (
+        <p className="hint small">
+          Approved photos and videos go on the team website when the note is published. Canva gets approved photos only, never videos.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
     </>
   );
 }
@@ -377,9 +434,11 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                     {e.note && <p>{e.note}</p>}
                     <PartyEntry entry={e} config={config} />
                     {e.hasAudio && !e.transcript && <p className="hint">Voice note not transcribed yet</p>}
+                    <MediaStrip entry={e} />
                     <small>
                       {time} · {e.author}
-                      {e.photoCount ? ` · 📷×${e.photoCount}` : ''}
+                      {e.photoCount > 0 && !e.media?.length ? ` · 📷×${e.photoCount}` : ''}
+                      {(e.videoCount ?? 0) > 0 && !e.media?.some((m) => m.kind === 'video') ? ` · 🎬×${e.videoCount}` : ''}
                       <Publish entry={e} />
                     </small>
                   </>
