@@ -76,6 +76,7 @@ The same workflow sends `robot-profiles/<robot>.json` (from the Robot Workbench)
 - **Measurements** (Home → Measurements, or 📏 on the capture screen): numbers for a robot mechanism or the **field build** (game elements checked against the manual). Add a target and tolerance and each one shows pass or fail.
 - **New entry** (Home → New entry): type a notebook entry with any date, robot, mechanism, Dev or Build and PARTY step, for work done away from a QR label.
 - The capture screen has a **Build / Dev** switch, so code notes land on the dev side.
+- **Canva** (mentors): the Notebook's export line adds a **Bulk Create CSV** and a printable **notepad**, built only from reviewed entries. See [docs/canva.md](docs/canva.md).
 
 ### QR labels
 Open `/admin/qr` on your deployed site (mentor PIN needed) and print. Tape one label to each robot cart and mechanism. See [docs/qr-labels.md](docs/qr-labels.md).
