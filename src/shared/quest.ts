@@ -131,27 +131,35 @@ export function uniqueSlug(slug: string, taken: ReadonlySet<string>): string {
   for (let n = 2; ; n++) if (!taken.has(`${slug}-${n}`)) return `${slug}-${n}`;
 }
 
-export type RobotBranchRef = { id: string; mirrors?: string };
+export type RobotBranchRef = { id: string; branchRoot?: string };
+export const DEFAULT_BRANCH_ROOT = 'bots/{robot}';
 
-/** Where a robot's branches live: bots/orange, or bots/mentors/green for a mentor bot that mirrors green. */
-export const robotBranchRoot = (r: RobotBranchRef) => (r.mirrors ? `bots/mentors/${r.mirrors}` : `bots/${r.id}`);
+/**
+ * Where a robot's branches live: its own branchRoot from the config (e.g. bots/mentors/green), or the team's
+ * quest.branchRoot with {robot} filled in (bots/orange).
+ */
+export const robotBranchRoot = (r: RobotBranchRef, template = DEFAULT_BRANCH_ROOT) => r.branchRoot ?? template.replaceAll('{robot}', r.id);
 
 /**
  * The branches a quest uses. Quest and task branches sit under different folders on purpose: git can't have a branch
  * "x" and a branch "x/y" at the same time.
  *
+ * With the default layout (quest.branchRoot "bots/{robot}"):
  * - team quest: bots/<robot>/quest/<quest>, merged into bots/<robot>/main by a mentor;
  *   each task: bots/<robot>/task/<quest>-<task>, merged into the quest branch.
  * - self quest: bots/<robot>/self/<quest>, never merged into a team branch until a mentor approves it.
  */
-export function questBranch(robot: RobotBranchRef, q: { kind: QuestKind; slug: string }): string {
-  return `${robotBranchRoot(robot)}/${q.kind === 'self' ? 'self' : 'quest'}/${q.slug}`;
+export function questBranch(robot: RobotBranchRef, q: { kind: QuestKind; slug: string }, template?: string): string {
+  return `${robotBranchRoot(robot, template)}/${q.kind === 'self' ? 'self' : 'quest'}/${q.slug}`;
 }
-export function taskBranch(robot: RobotBranchRef, questSlug: string, taskSlug: string): string {
-  return `${robotBranchRoot(robot)}/task/${questSlug}-${taskSlug}`;
+export function taskBranch(robot: RobotBranchRef, questSlug: string, taskSlug: string, template?: string): string {
+  return `${robotBranchRoot(robot, template)}/task/${questSlug}-${taskSlug}`;
 }
 /** Where a quest's work is merged when it is finished. */
-export const questBase = (robot: RobotBranchRef) => `${robotBranchRoot(robot)}/main`;
+export const questBase = (robot: RobotBranchRef, template?: string) => `${robotBranchRoot(robot, template)}/main`;
+
+/** Role names: the team's own from the config, else ours. */
+export const roleLabel = (role: QuestRole, custom: Partial<Record<QuestRole, string>> = {}) => custom[role] ?? ROLE_LABELS[role];
 
 /** True when a quest's work may go into team branches: a team quest a mentor opened (or finished). */
 export const mayMergeToTeam = (q: { kind: QuestKind; status: QuestStatus }) => q.kind === 'team' && (q.status === 'open' || q.status === 'done');

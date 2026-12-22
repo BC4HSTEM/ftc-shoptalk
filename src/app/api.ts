@@ -1,8 +1,11 @@
 import type { ResolvedConfig } from '../shared/config/schema';
 import type { Role, RosterPerson } from '../shared/roster';
 import type { Area } from '../shared/access';
+import type { Overlap, QuestKind, QuestRole, QuestStatus, TaskStatus } from '../shared/quest';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
+  /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
+  quest?: ResolvedConfig['quest'];
   photoStorage: boolean;
   joinCodeSet: boolean;
   /** Whisper model for on-device transcription, or null when the team transcribes another way. */
@@ -60,6 +63,8 @@ export type Me = {
   areas: Area[];
   accessUntil: string | null;
   accessName: string | null;
+  /** Who is at the keyboard: the person whose own PIN is on (null for the mentor PIN or no PIN). */
+  person?: { id: number; name: string } | null;
 };
 /** Whether this phone may use a mentor area. */
 export const can = (me: Me, area: Area) => me.role === 'mentor' || (me.areas ?? []).includes(area);
@@ -75,7 +80,7 @@ export async function fetchMe(): Promise<Me> {
     localStorage.setItem(JOINED_KEY, me.joined ? '1' : '');
     return me;
   } catch {
-    return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null, areas: [], accessUntil: null, accessName: null };
+    return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
   }
 }
 export const joinTeam = async (code: string) => {
@@ -152,3 +157,46 @@ const GAME_SEEN_KEY = 'shoptalk.gameSeenAt';
 /** When this phone last opened the Game screen; a fresh phone starts two weeks back. */
 export const gameSeenAt = () => localStorage.getItem(GAME_SEEN_KEY) ?? new Date(Date.now() - 14 * 864e5).toISOString();
 export const markGameSeen = () => localStorage.setItem(GAME_SEEN_KEY, new Date().toISOString());
+
+// ---------------------------------------------------------------- ShopTalk Quest (docs/quest.md)
+
+export type QuestMember = { personId: number; name: string; role: QuestRole };
+export type Quest = {
+  id: number; kind: QuestKind; status: QuestStatus; robotId: string; title: string; slug: string;
+  problem: string; plan: string | null; doneWhen: string; ownerId: number | null; ownerName: string | null;
+  seriesId: number | null; seriesOrder: number | null; deadline: string | null; reviewNote: string | null;
+  members: QuestMember[];
+};
+export type QuestCard = Quest & { taskCount: number; tasksDone: number };
+export type QuestTask = {
+  id: number; questId: number; title: string; slug: string; details: string | null; files: string[];
+  coderId: number | null; coderName: string | null; status: TaskStatus; branch: string;
+};
+export type QuestDetail = {
+  quest: Quest & { mayMergeToTeam: boolean };
+  branches: { base: string; quest: string };
+  tasks: QuestTask[];
+  overlaps: Overlap[];
+};
+export type NewQuestInput = { kind: QuestKind; robotId: string; title: string; problem: string; plan?: string; doneWhen: string };
+
+export const listQuests = (robot?: string, status?: QuestStatus) => {
+  const q = new URLSearchParams();
+  if (robot) q.set('robot', robot);
+  if (status) q.set('status', status);
+  return api<{ quests: QuestCard[] }>(`/api/quests${q.size ? `?${q}` : ''}`).then((r) => r.quests);
+};
+export const getQuest = (id: number) => api<QuestDetail>(`/api/quests/${id}`);
+export const createQuest = (q: NewQuestInput) => api<{ id: number; branch: string; status: QuestStatus }>('/api/quests', { body: q });
+export const editQuest = (id: number, patch: Partial<Pick<Quest, 'title' | 'problem' | 'doneWhen'>> & { plan?: string }) =>
+  api(`/api/quests/${id}`, { method: 'PATCH', body: patch });
+export const proposeQuest = (id: number) => api(`/api/quests/${id}/propose`, { method: 'POST', body: {} });
+export const joinQuest = (id: number, role: QuestRole) => api(`/api/quests/${id}/members`, { body: { role } });
+export const leaveQuest = (id: number, role: QuestRole) => api(`/api/quests/${id}/members/${role}`, { method: 'DELETE' });
+export const addTask = (id: number, t: { title: string; details?: string; files: string[] }) => api(`/api/quests/${id}/tasks`, { body: t });
+export const editTask = (id: number, taskId: number, patch: Partial<Pick<QuestTask, 'title' | 'files' | 'status'>> & { details?: string }) =>
+  api(`/api/quests/${id}/tasks/${taskId}`, { method: 'PATCH', body: patch });
+export const claimTask = (id: number, taskId: number) => api<{ branch: string; base: string }>(`/api/quests/${id}/tasks/${taskId}/claim`, { method: 'POST', body: {} });
+export const releaseTask = (id: number, taskId: number) => api(`/api/quests/${id}/tasks/${taskId}/claim`, { method: 'DELETE' });
+export const reviewQuest = (id: number, decision: 'approve' | 'decline', note?: string) => api(`/api/admin/quests/${id}/review`, { body: { decision, note } });
+export const setQuestStatus = (id: number, status: 'open' | 'done' | 'archived') => api(`/api/admin/quests/${id}`, { method: 'PATCH', body: { status } });

@@ -36,11 +36,13 @@ describe('branch names', () => {
     expect(uniqueSlug('turret', new Set())).toBe('turret');
     expect(uniqueSlug('turret', new Set(['turret', 'turret-2']))).toBe('turret-3');
   });
-  it('puts quests, tasks and self challenges in separate folders, mentor bots under bots/mentors', () => {
+  it('puts quests, tasks and self challenges in separate folders, each robot under its own branch folder', () => {
     expect(questBranch({ id: 'green' }, { kind: 'team', slug: 'turret' })).toBe('bots/green/quest/turret');
     expect(taskBranch({ id: 'green' }, 'turret', 'aim-math')).toBe('bots/green/task/turret-aim-math');
     expect(questBranch({ id: 'orange' }, { kind: 'self', slug: 'led-colors' })).toBe('bots/orange/self/led-colors');
-    expect(questBranch({ id: 'mentors-green', mirrors: 'green' }, { kind: 'team', slug: 'turret' })).toBe('bots/mentors/green/quest/turret');
+    expect(questBranch({ id: 'mentors-green', branchRoot: 'bots/mentors/green' }, { kind: 'team', slug: 'turret' })).toBe('bots/mentors/green/quest/turret');
+    // Another team's layout, from their config.
+    expect(questBranch({ id: 'blue' }, { kind: 'team', slug: 'arm' }, 'robots/{robot}')).toBe('robots/blue/quest/arm');
   });
 });
 

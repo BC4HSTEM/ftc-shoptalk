@@ -92,7 +92,11 @@ const parseList = (v: unknown): string[] => {
 /** A self challenge is seen only by its author and mentors: room to explore without an audience. */
 const visible = (actor: Actor, q: QuestFacts) => actor.mentor || q.kind === 'team' || q.ownerId === actor.personId;
 
-export function registerQuestRoutes(app: Hono<AppEnv>, robots: readonly (RobotRef & { name?: string })[]) {
+export function registerQuestRoutes(
+  app: Hono<AppEnv>,
+  robots: readonly (RobotRef & { name?: string; branchRoot?: string })[],
+  branchTemplate?: string,
+) {
   const robotFor = (id: string) => {
     const rid = resolveRobotId(id, robots);
     return rid ? robots.find((r) => r.id === rid)! : null;
@@ -177,8 +181,8 @@ export function registerQuestRoutes(app: Hono<AppEnv>, robots: readonly (RobotRe
     return c.json({
       ok: true,
       quest: { ...q, members, mayMergeToTeam: mayMergeToTeam(q) },
-      branches: { base: questBase(robot), quest: questBranch(robot, q) },
-      tasks: tasks.map((t) => ({ ...t, branch: taskBranch(robot, q.slug, t.slug) })),
+      branches: { base: questBase(robot, branchTemplate), quest: questBranch(robot, q, branchTemplate) },
+      tasks: tasks.map((t) => ({ ...t, branch: taskBranch(robot, q.slug, t.slug, branchTemplate) })),
       overlaps: shared,
     });
   });
@@ -208,7 +212,7 @@ export function registerQuestRoutes(app: Hono<AppEnv>, robots: readonly (RobotRe
     if (n.kind === 'self' && ownerId != null) {
       await c.env.DB.prepare("INSERT INTO quest_members (quest_id, person_id, role) VALUES (?, ?, 'coder')").bind(row!.id, ownerId).run();
     }
-    return c.json({ ok: true, id: row!.id, slug, status: as.status, branch: questBranch(robot, { kind: n.kind, slug }) }, 201);
+    return c.json({ ok: true, id: row!.id, slug, status: as.status, branch: questBranch(robot, { kind: n.kind, slug }, branchTemplate) }, 201);
   });
 
   /** Change the words (title, problem, plan, done when). The branch word stays, so branches already made still match. */
@@ -287,7 +291,7 @@ export function registerQuestRoutes(app: Hono<AppEnv>, robots: readonly (RobotRe
       .bind(q.id, t.title, slug, t.details ?? null, JSON.stringify([...new Set(t.files)]))
       .first<{ id: number }>();
     const robot = robotFor(q.robotId) ?? { id: q.robotId };
-    return c.json({ ok: true, id: row!.id, slug, branch: taskBranch(robot, q.slug, slug) }, 201);
+    return c.json({ ok: true, id: row!.id, slug, branch: taskBranch(robot, q.slug, slug, branchTemplate) }, 201);
   });
 
   app.patch('/api/quests/:id/tasks/:taskId', async (c) => {
@@ -328,7 +332,7 @@ export function registerQuestRoutes(app: Hono<AppEnv>, robots: readonly (RobotRe
     ]);
     if (!claimed.meta.changes) return fail(c, 409, 'Someone else claimed that task just now. Pick another.');
     const robot = robotFor(q.robotId) ?? { id: q.robotId };
-    return c.json({ ok: true, branch: taskBranch(robot, q.slug, task.slug), base: questBranch(robot, q) });
+    return c.json({ ok: true, branch: taskBranch(robot, q.slug, task.slug, branchTemplate), base: questBranch(robot, q, branchTemplate) });
   });
   app.delete('/api/quests/:id/tasks/:taskId/claim', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));

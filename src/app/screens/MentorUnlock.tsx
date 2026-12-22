@@ -41,7 +41,7 @@ export function MentorUnlock({ onUnlocked, personal = false }: { onUnlocked: () 
       >
         <input autoFocus type="password" autoComplete="off" autoCorrect="off" autoCapitalize="none" placeholder={personal ? 'PIN' : 'Mentor PIN'} value={pin} onChange={(e) => setPin(e.target.value)} maxLength={40} />
         <button type="submit" disabled={!pin.trim() || busy}>
-          {busy ? 'Checking…' : 'Unlock'}
+          {busy ? 'Checking…' : personal ? 'Sign in' : 'Unlock'}
         </button>
       </form>
       {error && <p className="error">{error}</p>}

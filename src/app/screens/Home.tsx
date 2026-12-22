@@ -35,6 +35,9 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
           </div>
         </details>
       )}
+      <button className="quest-entry" onClick={() => navigate('/quests')}>
+        <strong>Quests</strong> <span>coding challenges, the PARTY way{me.person ? ` · ${me.person.name}` : ''}</span>
+      </button>
       <nav className="links">
         <button className="link" onClick={() => navigate('/today')}>Today's notes</button>
         <button className="link" onClick={() => navigate('/notebook')}>Notebook</button>
