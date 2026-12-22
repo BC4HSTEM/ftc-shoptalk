@@ -241,6 +241,23 @@ describe('quest routes', () => {
     expect((await pc(`/api/quests/${made.body.id}/propose`, { body: {} })).body.status).toBe('proposed');
   });
 
+  it('tells a computer with no one signed in which quest and task a git branch belongs to', async () => {
+    const { m } = await setUp();
+    const q = (await m('/api/quests', { body: { robotId: 'green', title: 'Shooter spins up', problem: 'The shooter is slow to reach speed.', doneWhen: 'Ready in under 1 s.' } })).body;
+    const task = (await m(`/api/quests/${q.id}/tasks`, { body: { title: 'Velocity PID', files: ['TeamCode/Shooter.java'] } })).body;
+    const cli = device('10.1.0.30');
+    await cli('/api/join', { body: { code: JOIN } });
+    const find = async (branch: string) => (await cli(`/api/quests/for-branch?branch=${encodeURIComponent(branch)}`)).body;
+
+    expect(await find(task.branch)).toMatchObject({ match: 'task', quest: { id: q.id, doneWhen: 'Ready in under 1 s.' }, task: { title: 'Velocity PID', files: ['TeamCode/Shooter.java'] }, branches: { base: 'bots/green/main' } });
+    expect(await find(q.branch)).toMatchObject({ match: 'quest', task: null, quest: { id: q.id } });
+    const base = await find('bots/green/main');
+    expect(base).toMatchObject({ match: 'base', robot: 'green' });
+    expect(base.quests.find((x: any) => x.id === q.id).tasks[0].branch).toBe(task.branch);
+    expect(await find('bots/green/task/shooter-spins-up-nope')).toEqual({ ok: true, match: null });
+    expect((await cli('/api/quests/for-branch')).status).toBe(400);
+  });
+
   it('needs a PIN at the keyboard, and keeps students off mentor bots', async () => {
     const { pc, sitDown } = await setUp();
     await pc('/api/mentor', { method: 'DELETE' });
