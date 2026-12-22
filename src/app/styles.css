@@ -295,7 +295,7 @@ main.gameask { max-width: none; padding: 0; margin: 0; height: 100dvh; display: 
 .prose .label { display: flex; align-items: center; gap: 8px; }
 .prose-text { white-space: pre-wrap; margin: 0; line-height: 1.45; }
 .branch { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.branch code, .tasks code, .steps-box code, .warn code { background: #111a2e; border-radius: 6px; padding: 2px 6px; font-size: 0.85rem; word-break: break-all; }
+.branch code, .tasks code, .steps-box code, .warn code { background: #24324f; border-radius: 6px; padding: 2px 6px; font-size: 0.85rem; word-break: break-all; }
 .steps-box { background: #1b2740; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
 .steps-box summary { cursor: pointer; font-weight: 700; }
 pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 0.85rem; }

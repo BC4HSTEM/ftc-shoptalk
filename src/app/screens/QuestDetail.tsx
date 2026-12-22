@@ -230,7 +230,7 @@ function Branches({ d, me }: { d: Detail; me: Me }) {
           <p className="hint">When it works, open a pull request from {t.branch} into {d.branches.quest}.</p>
         </div>
       ))}
-      {me.role === 'mentor' && !isSelf && (
+      {me.role === 'mentor' && !isSelf && q.status === 'open' && (
         <details className="hint">
           <summary>Make the quest branch (once, before anyone starts)</summary>
           <pre>{`git fetch origin\ngit push origin origin/${d.branches.base}:refs/heads/${d.branches.quest}`}</pre>

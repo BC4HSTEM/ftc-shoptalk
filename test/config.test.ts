@@ -45,10 +45,11 @@ describe('team config', () => {
     expect(problems({ ...minimal(), robots: [{ id: 'bot', name: 'Bot', color: '#123456', branchRoot: 'bots/my bot' }] })).not.toEqual([]);
   });
 
-  it('the engineering preset is the five-stage design cycle, ending in a redesign', () => {
-    const c = loadConfig({ ...minimal(), process: 'engineering' });
-    expect(acronym(c)).toBe('IBDBT');
-    expect(c.process.steps.map((s) => s.id)).toEqual(['identify', 'brainstorm', 'design', 'build', 'test']);
+  it('the IDEAS preset is the five-stage design cycle, one letter per step, ending in a redesign', () => {
+    const c = loadConfig({ ...minimal(), process: 'ideas' });
+    expect(acronym(c)).toBe('IDEAS');
+    expect(new Set(c.process.steps.map((s) => s.letter)).size).toBe(5);   // every commit letter means one step
+    expect(c.process.steps.map((s) => s.id)).toEqual(['identify', 'develop', 'engineer', 'assemble', 'study']);
     expect(c.process.loopLabel).toBe('REDESIGN');
   });
 
