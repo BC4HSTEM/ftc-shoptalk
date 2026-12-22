@@ -25,7 +25,7 @@ End-of-practice write-ups don't happen, or happen badly. Twenty seconds of voice
 
 ## Make it yours (fork in 5 minutes)
 1. **Fork** this repo.
-2. **Edit `shoptalk.config.json`.** Set your team name and robots, and either use a built-in process (`"party"` or `"aipci"`, for Ask-Imagine-Plan-Create-Improve) or write your own acronym. If mentors code ahead on a copy of a team robot, give that robot `"mirrors": "<team robot id>"`: it is listed after the team's robots, under **Mentor code**. Your editor autocompletes and checks every field using `shoptalk.schema.json`.
+2. **Edit `shoptalk.config.json`.** Set your team name and robots, and either use a built-in process or write your own acronym. Built in: `"engineering"` (Identify, Brainstorm, Design, Build, Test, then redesign: the five stages in FIRST's FIRST Tech Challenge classroom curriculum, a good place to start), `"party"` (ours) and `"aipci"` (Ask, Imagine, Plan, Create, Improve). If mentors code ahead on a copy of a team robot, give that robot `"mirrors": "<team robot id>"`: it is listed after the team's robots, under **Mentor code**. Your editor autocompletes and checks every field using `shoptalk.schema.json`.
 3. **Check it:** `npm install && npm run check-config`. The errors say exactly what to fix.
 4. **Deploy:**
 
