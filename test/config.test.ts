@@ -45,6 +45,13 @@ describe('team config', () => {
     expect(problems({ ...minimal(), robots: [{ id: 'bot', name: 'Bot', color: '#123456', branchRoot: 'bots/my bot' }] })).not.toEqual([]);
   });
 
+  it('the engineering preset is the five-stage design cycle, ending in a redesign', () => {
+    const c = loadConfig({ ...minimal(), process: 'engineering' });
+    expect(acronym(c)).toBe('IBDBT');
+    expect(c.process.steps.map((s) => s.id)).toEqual(['identify', 'brainstorm', 'design', 'build', 'test']);
+    expect(c.process.loopLabel).toBe('REDESIGN');
+  });
+
   it('every built-in preset is a valid process', () => {
     for (const name of Object.keys(PRESETS)) {
       expect(() => loadConfig({ ...minimal(), process: name })).not.toThrow();
