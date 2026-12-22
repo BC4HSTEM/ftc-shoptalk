@@ -36,6 +36,15 @@ describe('team config', () => {
     expect(c.privacy.audioRetentionHours).toBe(0);
   });
 
+  it('quest branches default to bots/{robot}; a team can set its own layout and role names', () => {
+    expect(loadConfig(minimal()).quest).toEqual({ branchRoot: 'bots/{robot}', roleLabels: {} });
+    const c = loadConfig({ ...minimal(), quest: { branchRoot: 'robots/{robot}', roleLabels: { media: 'Storyteller' } } });
+    expect(c.quest).toEqual({ branchRoot: 'robots/{robot}', roleLabels: { media: 'Storyteller' } });
+    expect(problems({ ...minimal(), quest: { branchRoot: 'bots' } }).join()).toContain('{robot}');
+    expect(problems({ ...minimal(), robots: [{ id: 'bot', name: 'Bot', color: '#123456', branchRoot: 'bots/../main' }] })).not.toEqual([]);
+    expect(problems({ ...minimal(), robots: [{ id: 'bot', name: 'Bot', color: '#123456', branchRoot: 'bots/my bot' }] })).not.toEqual([]);
+  });
+
   it('every built-in preset is a valid process', () => {
     for (const name of Object.keys(PRESETS)) {
       expect(() => loadConfig({ ...minimal(), process: name })).not.toThrow();

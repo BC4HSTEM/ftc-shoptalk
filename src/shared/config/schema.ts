@@ -23,6 +23,11 @@ const id = z
 const secretName = z
   .string()
   .regex(/^[A-Z][A-Z0-9_]*$/, 'Give the NAME of a Worker secret (e.g. DISCORD_WEBHOOK_URL), not the value');
+/** A git branch folder, e.g. "bots/green" or "bots/mentors/green". */
+const branchFolder = z
+  .string()
+  .regex(/^[A-Za-z0-9._{}-]+(\/[A-Za-z0-9._{}-]+)*$/, 'A branch folder like "bots/green": letters, numbers, dots, dashes, separated by /')
+  .refine((s) => !s.split('/').some((p) => p === '..' || p.endsWith('.lock')), 'Not a valid git branch folder');
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time like 16:30');
 
 // ---------------------------------------------------------------- design process (e.g. PARTY)
@@ -184,6 +189,12 @@ export const TeamConfigSchema = z
            * ahead on a mirror the team can pull ideas from. Mentor bots are listed after the team's robots, smaller.
            */
           mirrors: id.optional(),
+          /**
+           * ShopTalk Quest: the folder this robot's branches live in, e.g. "bots/mentors/green". Its main branch is
+           * <folder>/main, and quests go in <folder>/quest/..., <folder>/task/... and <folder>/self/....
+           * Omit it to use quest.branchRoot.
+           */
+          branchRoot: branchFolder.optional(),
         }),
       )
       .min(1),
@@ -230,6 +241,15 @@ export const TeamConfigSchema = z
      * Discord or Slack delivery. FTC: https://ftc-resources.firstinspires.org/ftc/game
      */
     gameWatch: z.object({ url: z.string().url() }).optional(),
+    /** ShopTalk Quest: coding challenges (docs/quest.md). */
+    quest: z
+      .object({
+        /** Where a robot's branches live, with {robot} for the robot's id. A robot's own branchRoot wins. */
+        branchRoot: branchFolder.refine((s) => s.includes('{robot}'), 'Include {robot}, e.g. "bots/{robot}"').default('bots/{robot}'),
+        /** Your own names for the quest roles, e.g. { "media": "Storyteller" }. Omit a role to keep its name. */
+        roleLabels: z.object({ coder: z.string().min(1), tester: z.string().min(1), reviewer: z.string().min(1), media: z.string().min(1) }).partial().default({}),
+      })
+      .default({ branchRoot: 'bots/{robot}', roleLabels: {} }),
     digest: z
       .object({
         /** Local time (team timezone) the nightly session digest is built. */

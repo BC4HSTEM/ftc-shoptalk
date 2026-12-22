@@ -209,7 +209,7 @@ app.use('/api/*', async (c, next) => {
 });
 
 // ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
-registerQuestRoutes(app, config.robots);
+registerQuestRoutes(app, config.robots, config.quest.branchRoot);
 
 app.post('/api/signout', async (c) => {
   await signOut(store(c), token(c));
@@ -340,6 +340,7 @@ app.get('/api/config', (c) =>
     subsystems: config.subsystems,
     timers: config.timers,
     capture: config.capture,
+    quest: config.quest,
     auth: config.plugins.auth.map((a) => a.type),
     joinCodeSet: Boolean(secret(c, joinCodePlugin?.codeSecret)),
     transcriber: config.plugins.transcriber.type,

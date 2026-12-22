@@ -18,6 +18,9 @@ import { Today } from './screens/Today';
 import { Game } from './screens/Game';
 import { GameReference } from './screens/GameReference';
 import { GameAsk } from './screens/GameAsk';
+import { Quests } from './screens/Quests';
+import { QuestNew } from './screens/QuestNew';
+import { QuestDetail } from './screens/QuestDetail';
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -42,15 +45,26 @@ export function App() {
 
   const [first, rawSecond, third] = path;
   // An old robot id (a robot's alias, e.g. "mentors" on a printed QR label) opens the robot it now means.
-  const second = rawSecond && first !== 'admin' && first !== 'game' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
+  const second = rawSecond && first !== 'admin' && first !== 'game' && first !== 'quests' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
   if (first === 'today') return <Today config={config} />;
   if (first === 'game') return second === 'reference' ? <GameReference config={config} /> : second === 'ask' ? <GameAsk /> : <Game config={config} me={me} />;
   if (first === 'new') return <NewEntry config={config} />;
   if (first === 'measure') return <Measure config={config} robotId={second} subsystemId={third} />;
   if (first === 'notebook') return second ? <MechanismDetails config={config} robotId={second} /> : <Notebook config={config} me={me} />;
-  // Anyone with a PIN: the mentor PIN, or the personal PIN a mentor gave them (opens only some areas).
-  if (first === 'unlock') return <MentorUnlock personal onUnlocked={() => void refreshMe().then(() => navigate('/notebook'))} />;
+  if (first === 'quests') {
+    const onMeChanged = () => void refreshMe();
+    if (second === 'new') return <QuestNew config={config} me={me} onMeChanged={onMeChanged} />;
+    if (second && /^\d+$/.test(second)) return <QuestDetail id={Number(second)} config={config} me={me} onMeChanged={onMeChanged} />;
+    return <Quests config={config} me={me} onMeChanged={onMeChanged} />;
+  }
+  // Anyone with a PIN: the mentor PIN, or the personal PIN a mentor gave them (signs them in; may open some areas).
+  // ?back=/quests/3 returns there afterwards (only paths on this site).
+  if (first === 'unlock') {
+    const back = new URLSearchParams(location.search).get('back');
+    const to = back && back.startsWith('/') && !back.startsWith('//') ? back : '/notebook';
+    return <MentorUnlock personal onUnlocked={() => void refreshMe().then(() => navigate(to))} />;
+  }
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;

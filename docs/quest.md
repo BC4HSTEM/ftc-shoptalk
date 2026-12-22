@@ -78,8 +78,8 @@ who goes first.
 
 | | What | Status |
 |---|---|---|
-| Q1 | Who's at the keyboard; quests, tasks, roles, proposals and approvals (API, tested) | this PR |
-| Q1b | Quest board screens: browse, accept, claim, propose, mentor review | next |
+| Q1 | Who's at the keyboard; quests, tasks, roles, proposals and approvals (API, tested) | done |
+| Q1b | Quest board screens: browse, accept, claim, propose, mentor review; branch layout and role names in the config | done |
 | Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | |
 | Q3 | Quest companion on the dev computers (lab app tab, SourceTree and Android Studio one-click actions): local checks, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
 | Q4 | Profiles: personal themes (Pit Crew, Studio, Garden, Hive), carrots, badges, skill tree; quests linked to notebook entries | |
@@ -102,9 +102,9 @@ ShopTalk for some parts. So anything specific to our team belongs in `shoptalk.c
 
 | Team-specific | Where it lives | Status |
 |---|---|---|
-| Team name, robots, mentor bots (`mirrors`), process (PARTY or another acronym) | config | done |
-| Branch layout (`bots/<robot>/…`, `bots/mentors/<robot>/…`) | config: a branch template per robot | to do: Q1 hardcodes our layout in `robotBranchRoot` |
-| Quest roles and their labels | config, with ours as the default | to do (Q1b) |
+| Team name, robots, mentor bots (`mirrors`), design process (a preset such as `party` or `aipci`, or the team's own acronym; Quest uses its first two steps for the problem and the ideas) | config | done |
+| Branch layout | config: `quest.branchRoot` (default `bots/{robot}`), or a robot's own `branchRoot` (ours: `bots/mentors/green`) | done |
+| Quest role names | config: `quest.roleLabels`, e.g. `{ "media": "Storyteller" }` | done |
 | Themes, carrots and badges | config, with ours as presets | Q4 |
 | Coach skill: FTC tools the AI knows (FTC Dashboard, Panels, PedroPathing, Ivy, our lab simulator) | a skill file in the repo, with a team section | Q3 |
 | Season repo, simulator lab | their own forks of the season template and lab | done (0BSD and MIT licenses) |
