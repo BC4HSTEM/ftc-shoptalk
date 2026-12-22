@@ -160,15 +160,60 @@ export function registerQuestRoutes(
     return map;
   }
 
+  /**
+   * Which quest a git branch belongs to, for `./gradlew quest` on a student's computer. Answers with the quest page's
+   * payload plus `task` when the branch is a task branch. A self challenge is shown here to anyone who already has its
+   * exact branch name (the branch is in the repository anyway). On a robot's main branch it lists the open quests and
+   * their task branches instead, so the checker can say where to go.
+   */
+  app.get('/api/quests/for-branch', async (c) => {
+    const branch = (c.req.query('branch') ?? '').trim();
+    if (!branch) return fail(c, 400, 'Say which branch: ?branch=bots/green/task/...');
+    for (const robot of robots) {
+      if (branch === questBase(robot, branchTemplate)) {
+        const { results } = await c.env.DB.prepare(
+          `SELECT ${QUEST_COLS} FROM quests q LEFT JOIN roster r ON r.id = q.owner_id WHERE q.robot_id = ? AND q.status = 'open' ORDER BY q.created_at`,
+        )
+          .bind(robot.id)
+          .all<QuestRow>();
+        const quests = [];
+        for (const q of results) {
+          const tasks = await tasksOf(c, q.id);
+          quests.push({ id: q.id, title: q.title, branch: questBranch(robot, q, branchTemplate), tasks: tasks.map((t) => ({ ...t, branch: taskBranch(robot, q.slug, t.slug, branchTemplate) })) });
+        }
+        return c.json({ ok: true, match: 'base', robot: robot.id, base: branch, quests });
+      }
+    }
+    const { results } = await c.env.DB.prepare(
+      `SELECT ${QUEST_COLS} FROM quests q LEFT JOIN roster r ON r.id = q.owner_id WHERE q.status IN ('self', 'proposed', 'open', 'done')`,
+    ).all<QuestRow>();
+    for (const q of results) {
+      const robot = robotFor(q.robotId) ?? { id: q.robotId };
+      if (branch === questBranch(robot, q, branchTemplate)) return c.json({ ...(await detail(c, q)), match: 'quest', task: null });
+      if (!branch.startsWith(taskBranch(robot, q.slug, '', branchTemplate))) continue;
+      const task = (await tasksOf(c, q.id)).find((t) => taskBranch(robot, q.slug, t.slug, branchTemplate) === branch);
+      if (task) return c.json({ ...(await detail(c, q)), match: 'task', task: { ...task, branch } });
+    }
+    return c.json({ ok: true, match: null });
+  });
+
+  async function tasksOf(c: C, questId: number): Promise<TaskRow[]> {
+    const { results } = await c.env.DB.prepare(`SELECT ${TASK_COLS} FROM quest_tasks t LEFT JOIN roster r ON r.id = t.coder_id WHERE t.quest_id = ? ORDER BY t.id`)
+      .bind(questId)
+      .all();
+    return results.map(toTask);
+  }
+
   /** One quest with its tasks, people, branches, and the files its tasks share with other unfinished work on the robot. */
   app.get('/api/quests/:id', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));
     if (!q) return notFound(c);
+    return c.json(await detail(c, q));
+  });
+
+  async function detail(c: C, q: QuestRow) {
     const robot = robotFor(q.robotId) ?? { id: q.robotId };
-    const { results } = await c.env.DB.prepare(`SELECT ${TASK_COLS} FROM quest_tasks t LEFT JOIN roster r ON r.id = t.coder_id WHERE t.quest_id = ? ORDER BY t.id`)
-      .bind(q.id)
-      .all();
-    const tasks = results.map(toTask);
+    const tasks = await tasksOf(c, q.id);
     // Unfinished tasks of every live quest on this robot, to spot two branches editing one file.
     const { results: live } = await c.env.DB.prepare(
       `SELECT t.id AS taskId, t.quest_id AS questId, t.title, t.files, t.status FROM quest_tasks t JOIN quests q ON q.id = t.quest_id
@@ -178,14 +223,14 @@ export function registerQuestRoutes(
       .all<{ taskId: number; questId: number; title: string; files: string; status: TaskStatus }>();
     const shared = overlaps(live.map((t) => ({ ...t, files: parseList(t.files) }))).filter((o) => o.tasks.some((t) => t.questId === q.id));
     const members = (await membersOf(c, [q.id])).get(q.id) ?? [];
-    return c.json({
-      ok: true,
+    return {
+      ok: true as const,
       quest: { ...q, members, mayMergeToTeam: mayMergeToTeam(q) },
       branches: { base: questBase(robot, branchTemplate), quest: questBranch(robot, q, branchTemplate) },
       tasks: tasks.map((t) => ({ ...t, branch: taskBranch(robot, q.slug, t.slug, branchTemplate) })),
       overlaps: shared,
-    });
-  });
+    };
+  }
 
   /** A mentor posts a team challenge; a student proposes one, or starts a self challenge. */
   app.post('/api/quests', async (c) => {

@@ -81,9 +81,28 @@ who goes first.
 | Q1 | Who's at the keyboard; quests, tasks, roles, proposals and approvals (API, tested) | done |
 | Q1b | Quest board screens: browse, accept, claim, propose, mentor review; branch layout and role names in the config | done |
 | Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | |
-| Q3 | Quest companion on the dev computers (lab app tab, SourceTree and Android Studio one-click actions): local checks, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
+| Q3 | Quest companion on the dev computers: `./gradlew quest` checks with Garret the Carrot as guide (`GET /api/quests/for-branch`), then SourceTree and Android Studio one-click actions, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
 | Q4 | Profiles: personal themes (Pit Crew, Studio, Garden, Hive), carrots, badges, skill tree; quests linked to notebook entries | |
 | Q5 | AI drafts the task split and checks from a mentor's PARTY prose; the mentor edits and posts | |
+
+## The student is the hero, the coach is the guide
+
+From Donald Miller's *Building a StoryBrand*: the hero of the story is never the guide. On a quest the **student is
+the hero** and **Garret the Carrot, the team mascot, is the guide**. Whatever helps a student on a quest (the
+`./gradlew quest` check, and later the AI coach) speaks as Garret and follows the guide's job:
+
+| StoryBrand | On a quest | What Garret says |
+|---|---|---|
+| A hero who wants something | The student and their task | Names them: "Rae, you're on *Aim math*." |
+| Has a problem | The quest's problem (step 1 of the process) | Says it back in one line. |
+| Meets a guide with empathy and authority | Garret | "Branch mix-ups happen to everyone." Then a fact, not an opinion: what git or the compiler said. |
+| Who gives them a plan | The checks, in order | A short checklist, each line passed or still to do. |
+| And calls them to action | One next step | Exactly one `Next:` line, something they can do now. |
+| That helps them avoid failure | What goes wrong if they skip it | Said once, plainly ("Theo's task changes this file too, so talk first"). |
+| And ends in success | Done when | The quest's "Done when", and what it looks like when they get there. |
+
+Rules for the guide's voice: kind, short, never childish, and never a judge. It never says "wrong", it never grades,
+and it never writes the code. It explains, points, and hands the keyboard back.
 
 ## Decisions
 
