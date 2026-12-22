@@ -89,8 +89,9 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
       </form>
       {error && <p className="error">{error}</p>}
       <p className="note">
-        A team member can help with some mentor jobs: tick what their PIN opens, then give them a PIN. It opens only those
-        areas, for 12 hours each time they type it. The roster, phones and PINs stay with mentors.
+        Give each student a PIN so ShopTalk knows who is at the keyboard, for their quests on a shared computer. A PIN can
+        also open some mentor jobs: tick them, and it opens only those, for 12 hours each time they type it. The roster,
+        phones and PINs stay with mentors.
       </p>
       {shown && (
         <div className="pin-shown" role="status">
@@ -128,7 +129,7 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
                 {p.hasPin && (
                   <button className="link" onClick={() => void run(() => removePersonPin(p.id))}>Remove PIN</button>
                 )}
-                {p.hasPin && !p.areas.length && <small>PIN opens nothing until an area is ticked</small>}
+                {p.hasPin && !p.areas.length && <small>PIN signs them in; it opens no mentor jobs</small>}
               </div>
             )}
           </li>

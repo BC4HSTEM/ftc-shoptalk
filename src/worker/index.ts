@@ -18,6 +18,7 @@ import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
+import { registerQuestRoutes } from './quest';
 
 export interface Env {
   DB: D1Database;
@@ -75,6 +76,7 @@ app.get('/api/me', async (c) => {
     areas: who?.areas ?? [],
     accessUntil: who?.accessUntil ?? null,
     accessName: who?.accessName ?? null,
+    person: who?.person ?? null,
   });
 });
 
@@ -205,6 +207,9 @@ app.use('/api/*', async (c, next) => {
   }
   return next();
 });
+
+// ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
+registerQuestRoutes(app, config.robots);
 
 app.post('/api/signout', async (c) => {
   await signOut(store(c), token(c));

@@ -3,8 +3,9 @@
  *
  * - A phone joins the team by typing the join code. It gets a random session cookie for 120 days.
  * - A mentor types the mentor PIN on a joined phone to unlock admin pages for 12 hours.
- * - A team member types their own PIN (a mentor gives it out on the roster) to open only the mentor areas a
- *   mentor ticked for them, also for 12 hours (src/shared/access.ts).
+ * - A team member types their own PIN (a mentor gives it out on the roster) to say who is at the keyboard, also for
+ *   12 hours. ShopTalk Quest uses it to know whose quests these are on a shared computer. The PIN also opens the mentor
+ *   areas a mentor ticked for them, if any (src/shared/access.ts).
  * - Wrong codes and PINs are counted per IP address; too many in 10 minutes locks that IP out for the
  *   rest of the window.
  */
@@ -29,9 +30,11 @@ export interface SessionRow {
   /** That person's areas as stored on the roster (JSON), or null once their PIN is removed or they are hidden. */
   accessAreas?: string | null;
   accessName?: string | null;
+  /** Whose personal PIN unlocked this phone (null: none). */
+  accessPerson?: number | null;
 }
 
-/** Someone on the roster with a personal PIN that opens at least one area. */
+/** Someone active on the roster with a personal PIN. */
 export interface PinHolder {
   id: number;
   pinHash: string;
@@ -43,7 +46,7 @@ export interface AuthStore {
   getSession(tokenHash: string): Promise<SessionRow | null>;
   touchSession(tokenHash: string, now: string): Promise<void>;
   setMentorUntil(tokenHash: string, until: string | null): Promise<void>;
-  /** Active people with a PIN and at least one area. */
+  /** Active people with a PIN (with or without areas: a PIN with none still says who is at the keyboard). */
   pinHolders(): Promise<PinHolder[]>;
   /** A phone unlocked with someone's personal PIN, until when (null, null: locked). */
   setAccess(tokenHash: string, personId: number | null, until: string | null): Promise<void>;
@@ -64,6 +67,8 @@ export interface Who {
   /** While a personal PIN is unlocked: until when, and whose PIN it is. */
   accessUntil: string | null;
   accessName: string | null;
+  /** Who is at the keyboard: the person whose personal PIN is on (null for the mentor PIN or no PIN). */
+  person: { id: number; name: string } | null;
 }
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; status: 400 | 401 | 429 | 503; error: string };
@@ -172,16 +177,24 @@ export async function whoIs(store: AuthStore, token: string | undefined, now: Da
   }
   await store.touchSession(hash, now.toISOString());
   const mentor = s.mentorUntil !== null && s.mentorUntil > now.toISOString();
-  if (mentor) return { role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null };
-  const access = s.accessUntil && s.accessUntil > now.toISOString() && s.accessAreas != null ? cleanAreas(s.accessAreas) : [];
-  return access.length
-    ? { role: 'member', mentorUntil: null, areas: access, accessUntil: s.accessUntil!, accessName: s.accessName ?? null }
-    : { role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null };
+  if (mentor) return { role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null, person: null };
+  // accessAreas is null once the person is hidden or their PIN is removed: then the unlock is over.
+  const signedIn = Boolean(s.accessUntil && s.accessUntil > now.toISOString() && s.accessAreas != null && s.accessPerson != null);
+  return signedIn
+    ? {
+        role: 'member',
+        mentorUntil: null,
+        areas: cleanAreas(s.accessAreas),
+        accessUntil: s.accessUntil!,
+        accessName: s.accessName ?? null,
+        person: { id: s.accessPerson!, name: s.accessName ?? '' },
+      }
+    : { role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
 }
 
 /**
- * A PIN typed on a joined phone. The mentor PIN → mentor for MENTOR_HOURS. Someone's personal PIN → the areas a mentor
- * gave them, for MENTOR_HOURS. Wrong PINs of either kind count toward the same per-IP limit.
+ * A PIN typed on a joined phone. The mentor PIN → mentor for MENTOR_HOURS. Someone's personal PIN → signed in as them,
+ * with the areas a mentor gave them (maybe none), for MENTOR_HOURS. Wrong PINs of either kind count toward the same per-IP limit.
  */
 export async function unlockMentor(
   store: AuthStore,
