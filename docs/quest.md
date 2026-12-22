@@ -1,0 +1,100 @@
+# ShopTalk Quest
+
+Coding challenges for every skill level, worked the PARTY way:
+
+- **P:** Pinpoint the Problem
+- **A:** Analyze & Brainstorm
+- **R:** Rapid Prototype & Build
+- **T:** Test & Measure
+- **Y:** Ask why! Reflect & Iterate
+
+A quest starts as plain words, before any code. A local companion then walks a student through it step by step:
+
+1. making the branch;
+2. finding the right file in Android Studio;
+3. checking that it compiles;
+4. checking it in the simulator;
+5. committing it the PARTY way.
+
+The checks give the verdicts and the AI coaches. Git, the compiler and the simulator say whether a step is done, and
+they answer the same way every time. The AI explains, gives hints and asks questions, but it never decides that a step
+passed.
+
+## Who does what
+
+| Who | Can |
+|---|---|
+| Mentor (mentor PIN) | post team challenges; split them into tasks; approve or decline proposals; finish or archive quests; line quests up in a series |
+| Student (their own PIN) | accept a team quest in a role; claim a task; propose a team challenge; start a self challenge |
+
+**Who's at the keyboard.** Dev computers are shared, so a student types their personal PIN to sign in as themselves on
+that computer. It lasts 12 hours, or until they lock it or someone else signs in. Mentors give out PINs on the roster
+page. A PIN with no mentor areas ticked just says who you are.
+
+### Roles on a quest
+
+Every role earns credit, and one person can hold several.
+
+| Role | Does |
+|---|---|
+| Coder | claims a task and writes it on that task's own branch |
+| Tester / driver | drives it in the simulator, then on the robot, and checks it against "done when" |
+| Reviewer | reviews teammates' pull requests |
+| Media | films and photographs it working, for the notebook (mentor approval as for all media) |
+
+## How a quest moves
+
+```
+mentor posts ───────────────────────────────► open ──► done ──► archived
+student proposes ──► proposed ──approve──────► open
+                        └──decline (note)──► declined ──edit, propose again──► proposed
+student self challenge ──► self ──propose──► proposed ──approve──► open (now a team quest)
+                                                └──decline (note)──► self (still theirs)
+```
+
+**Self challenges** are for exploring. Only the author and mentors can see one, and its work stays on its own branch.
+It reaches team branches only after a mentor approves bringing it to the team. Students never need permission to
+explore.
+
+## Branches
+
+Branch names come from the title and never include a student's name, because the season repo is public. Git already
+records who committed.
+
+| What | Branch | Merged into |
+|---|---|---|
+| Team quest | `bots/<robot>/quest/<quest>` | `bots/<robot>/main`, by a mentor |
+| Task | `bots/<robot>/task/<quest>-<task>` | the quest branch, by pull request |
+| Self challenge | `bots/<robot>/self/<quest>` | nothing, until approved; then into the quest branch |
+
+Mentor bots use `bots/mentors/<robot>/…`. Quest and task branches are in separate folders on purpose: git can't have a
+branch `x` and a branch `x/y` at the same time.
+
+**Not trampling each other.** Each task lists the files it expects to change. If two unfinished tasks on the same robot
+list the same file, the quest page shows it before anyone starts, so the team can split the work differently or agree
+who goes first.
+
+## Milestones
+
+| | What | Status |
+|---|---|---|
+| Q1 | Who's at the keyboard; quests, tasks, roles, proposals and approvals (API, tested) | this PR |
+| Q1b | Quest board screens: browse, accept, claim, propose, mentor review | next |
+| Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | |
+| Q3 | Quest companion on the dev computers (lab app tab, SourceTree and Android Studio one-click actions): local checks, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
+| Q4 | Profiles: personal themes (Pit Crew, Studio, Garden, Hive), carrots, badges, skill tree; quests linked to notebook entries | |
+| Q5 | AI drafts the task split and checks from a mentor's PARTY prose; the mentor edits and posts | |
+
+## Decisions
+
+- **Deadlines** are stored but off for now (`DEADLINES_ON` in `src/shared/quest.ts`).
+- **Students can't post on mentor bots.** Mentors code ahead there.
+- **Per-student GitHub accounts** (with their own PATs) are the plan from now on, so Q2 can credit pull requests and
+  reviews to the right person. Until then ShopTalk records who claimed what.
+- **The AI is read-only.** The companion suggests and explains; the student types. It sends code and first names only:
+  no audio, no photos.
+
+## Open questions
+
+- **Self-challenge merge check (Q2).** A failing check is visible to everyone. Making it block the merge needs a
+  required status check in branch protection, which needs a mentor decision.

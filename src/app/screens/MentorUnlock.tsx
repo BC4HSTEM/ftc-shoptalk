@@ -27,9 +27,9 @@ export function MentorUnlock({ onUnlocked, personal = false }: { onUnlocked: () 
   return (
     <main className="name-picker">
       <button className="link" onClick={() => navigate('/')}>‹ Home</button>
-      <h1>{personal ? 'Unlock with your PIN' : 'Mentors only'}</h1>
+      <h1>{personal ? 'Sign in with your PIN' : 'Mentors only'}</h1>
       {personal ? (
-        <p>Type the PIN a mentor gave you. It opens only what they set it up for, on this phone, for 12 hours or until you lock it.</p>
+        <p>Type the PIN a mentor gave you, so ShopTalk knows it’s you at this keyboard. It also opens anything a mentor set it up for. It lasts 12 hours, or until you lock it or someone else signs in.</p>
       ) : (
         <p>Type the mentor PIN. This phone stays in mentor mode for 12 hours, or until you lock it.</p>
       )}

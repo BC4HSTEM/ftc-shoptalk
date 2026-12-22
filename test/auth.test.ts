@@ -41,6 +41,7 @@ function memoryStore() {
         accessUntil: s.accessUntil ?? null,
         accessAreas: p && p.active && p.pinHash ? JSON.stringify(p.areas) : null,
         accessName: p?.name ?? null,
+        accessPerson: s.accessPerson ?? null,
       };
     },
     async touchSession(h, now) {
@@ -52,7 +53,7 @@ function memoryStore() {
       if (s) s.mentorUntil = until;
     },
     async pinHolders() {
-      return [...people.entries()].filter(([, p]) => p.active && p.pinHash && p.areas.length).map(([id, p]) => ({ id, pinHash: p.pinHash! }));
+      return [...people.entries()].filter(([, p]) => p.active && p.pinHash).map(([id, p]) => ({ id, pinHash: p.pinHash! }));
     },
     async setAccess(h, personId, until) {
       const s = sessions.get(h);
@@ -147,7 +148,7 @@ describe('join', () => {
 describe('whoIs', () => {
   it('knows a joined phone as a member', async () => {
     const { store, token } = await joined();
-    expect(await whoIs(store, token, later(1000))).toEqual({ role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null });
+    expect(await whoIs(store, token, later(1000))).toEqual({ role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null });
   });
   it('does not know a missing or made-up cookie', async () => {
     const { store } = await joined();
@@ -221,9 +222,27 @@ describe('personal PINs', () => {
     people.get(7)!.pinHash = null;
     expect((await whoIs(store, token, T0))?.areas).toEqual([]);
   });
-  it('a PIN with no areas, or a hidden person, opens nothing and counts as wrong', async () => {
+  it('a PIN with no areas still says who is at the keyboard, and opens no mentor areas', async () => {
     const { store, token } = await withSam([]);
+    expect(await typeIt(store, token, '123456')).toMatchObject({ ok: true });
+    expect(await whoIs(store, token, T0)).toMatchObject({ role: 'member', areas: [], person: { id: 7, name: 'Sam' } });
+  });
+  it("a hidden person's PIN opens nothing and counts as wrong", async () => {
+    const { store, token, people } = await withSam([]);
+    people.get(7)!.active = false;
     expect(await typeIt(store, token, '123456')).toMatchObject({ ok: false, status: 401 });
+  });
+  it('signing in as someone ends when the PIN is removed, they are hidden, or after 12 hours', async () => {
+    const { store, token, people } = await withSam([]);
+    await typeIt(store, token, '123456');
+    expect((await whoIs(store, token, later(12 * 3_600_000)))?.person).toBeNull();
+    people.get(7)!.pinHash = null;
+    expect((await whoIs(store, token, T0))?.person).toBeNull();
+  });
+  it('the mentor PIN is no one in particular', async () => {
+    const { store, token } = await withSam([]);
+    await typeIt(store, token, PIN);
+    expect((await whoIs(store, token, T0))?.person).toBeNull();
   });
   it('salts each hash with the person, so the same PIN never matches another person', async () => {
     expect(await personPinHash(7, '123456')).not.toBe(await personPinHash(8, '123456'));
