@@ -94,6 +94,29 @@ who goes first.
 - **The AI is read-only.** The companion suggests and explains; the student types. It sends code and first names only:
   no audio, no photos.
 
+## For other teams
+
+ShopTalk, and Quest with it, is built so other teams can use it too. They can either fork our repos or use a hosted
+ShopTalk for some parts. So anything specific to our team belongs in `shoptalk.config.json` (checked by
+`shoptalk.schema.json`), never in code.
+
+| Team-specific | Where it lives | Status |
+|---|---|---|
+| Team name, robots, mentor bots (`mirrors`), process (PARTY or another acronym) | config | done |
+| Branch layout (`bots/<robot>/…`, `bots/mentors/<robot>/…`) | config: a branch template per robot | to do: Q1 hardcodes our layout in `robotBranchRoot` |
+| Quest roles and their labels | config, with ours as the default | to do (Q1b) |
+| Themes, carrots and badges | config, with ours as presets | Q4 |
+| Coach skill: FTC tools the AI knows (FTC Dashboard, Panels, PedroPathing, Ivy, our lab simulator) | a skill file in the repo, with a team section | Q3 |
+| Season repo, simulator lab | their own forks of the season template and lab | done (0BSD and MIT licenses) |
+
+**Forking** works today: fork, edit the config, deploy to your own free Cloudflare account. Every new Quest feature
+has to keep that true.
+
+**Hosted, in part.** Many teams' data in one shared service is a bigger step. Every table would need a team id, and
+each team would need its own secrets and sign-up. The privacy rules for minors would also have to hold across teams.
+Parts that hold no student data could be hosted first, such as challenge templates teams share, or a public library
+of quests. This is planned after Q5; not started.
+
 ## Open questions
 
 - **Self-challenge merge check (Q2).** A failing check is visible to everyone. Making it block the merge needs a
