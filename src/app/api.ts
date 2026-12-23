@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../shared/config/schema';
 import type { Role, RosterPerson } from '../shared/roster';
 import type { Area } from '../shared/access';
 import type { Overlap, QuestKind, QuestRole, QuestStatus, TaskStatus } from '../shared/quest';
+import type { QuestEvent } from '../shared/questEvents';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
@@ -177,6 +178,8 @@ export type QuestDetail = {
   branches: { base: string; quest: string };
   tasks: QuestTask[];
   overlaps: Overlap[];
+  /** What GitHub saw on the quest's branches, newest first (Q2). */
+  events: QuestEvent[];
 };
 export type NewQuestInput = { kind: QuestKind; robotId: string; title: string; problem: string; plan?: string; doneWhen: string };
 

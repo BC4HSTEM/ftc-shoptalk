@@ -20,6 +20,8 @@ import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../sha
 import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
 import { registerQuestRoutes } from './quest';
+import { questGithub } from './questEvents';
+import { GithubEventSchema, SideQuestAskSchema } from '../shared/questEvents';
 
 export interface Env {
   DB: D1Database;
@@ -183,6 +185,31 @@ app.post('/api/ingest/profiles', async (c) => {
   return c.json({ ok: true, profiles: result });
 });
 
+// ShopTalk Quest Q2 (docs/quest.md): the season repo's GitHub Action reports pushes, pull requests, reviews and CI
+// results on quest branches. A pull request from a task branch moves the task to review; merged, to done.
+const questGh = questGithub(config.robots, config.quest.branchRoot);
+const wrongRepo = (repo: string) => !!githubSource && githubSource.repo.toLowerCase() !== repo.toLowerCase();
+
+app.post('/api/ingest/github', async (c) => {
+  const denied = await checkIngest(c);
+  if (denied) return denied;
+  const parsed = GithubEventSchema.safeParse(await readJson(c));
+  if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
+  if (wrongRepo(parsed.data.repo)) return fail(c, { status: 400, error: `This ShopTalk reads ${githubSource!.repo}, not ${parsed.data.repo}.` });
+  const match = await questGh.record(c.env.DB, parsed.data);
+  return c.json({ ok: true, match });
+});
+
+/** The side quest check on a pull request: may this side quest branch go into that branch yet? Reads only. */
+app.post('/api/ingest/side-quest', async (c) => {
+  const denied = await checkIngest(c);
+  if (denied) return denied;
+  const parsed = SideQuestAskSchema.safeParse(await readJson(c));
+  if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
+  if (wrongRepo(parsed.data.repo)) return fail(c, { status: 400, error: `This ShopTalk reads ${githubSource!.repo}, not ${parsed.data.repo}.` });
+  return c.json({ ok: true, ...(await questGh.sideQuest(c.env.DB, parsed.data.branch, parsed.data.base)) });
+});
+
 /** Constant-time comparison for machine tokens (no case folding, unlike join codes). */
 async function sameToken(a: string, b: string) {
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
@@ -194,7 +221,7 @@ async function sameToken(a: string, b: string) {
 // /api/public/* is open: it serves only the notebook entries a mentor published to the team website.
 // /api/game is open: it only repeats the game publisher's public document versions, and the team's
 // email alert script (docs/game-watch-email.gs) reads it without a session.
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/game']);
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/ingest/github', '/api/ingest/side-quest', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
   if (OPEN.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();

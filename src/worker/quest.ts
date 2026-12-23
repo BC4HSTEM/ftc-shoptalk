@@ -38,6 +38,7 @@ import {
   type TaskStatus,
   uniqueSlug,
 } from '../shared/quest';
+import { questEvents } from './questEvents';
 
 type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who } };
 type C = Context<AppEnv>;
@@ -223,12 +224,14 @@ export function registerQuestRoutes(
       .all<{ taskId: number; questId: number; title: string; files: string; status: TaskStatus }>();
     const shared = overlaps(live.map((t) => ({ ...t, files: parseList(t.files) }))).filter((o) => o.tasks.some((t) => t.questId === q.id));
     const members = (await membersOf(c, [q.id])).get(q.id) ?? [];
+    const events = await questEvents(c.env.DB, q.id);
     return {
       ok: true as const,
       quest: { ...q, members, mayMergeToTeam: mayMergeToTeam(q) },
       branches: { base: questBase(robot, branchTemplate), quest: questBranch(robot, q, branchTemplate) },
       tasks: tasks.map((t) => ({ ...t, branch: taskBranch(robot, q.slug, t.slug, branchTemplate) })),
       overlaps: shared,
+      events,
     };
   }
 

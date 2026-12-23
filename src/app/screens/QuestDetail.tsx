@@ -19,6 +19,7 @@ import {
 } from '../api';
 import { BranchName, KeyboardBar, signInHere, StatusPill, StepTile } from '../components/QuestBits';
 import { navigate } from '../router';
+import { describeEvent, eventTone, type QuestEvent } from '../../shared/questEvents';
 import { QUEST_ROLES, ROLE_HINTS, roleLabel, TASK_STATUSES, type QuestRole, type TaskStatus } from '../../shared/quest';
 
 const TASK_LABELS: Record<TaskStatus, string> = { open: 'Open', claimed: 'Being coded', review: 'In review', done: 'Done' };
@@ -138,6 +139,7 @@ export function QuestDetail({ id, config, me, onMeChanged }: { id: number; confi
       </section>
 
       <Tasks d={d} me={me} canPlan={canPlan} canJoin={canJoin} run={run} />
+      <QuestActivity d={d} />
     </main>
   );
 }
@@ -296,6 +298,7 @@ function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: b
                   </p>
                 )}
                 <small className="hint">Branch: {t.branch}</small>
+                <EventList events={d.events.filter((e) => e.taskId === t.id).slice(0, 3)} />
               </div>
               <div className="task-buttons">
                 {canJoin && t.coderId == null && t.status !== 'done' && <button onClick={() => void run(() => claimTask(q.id, t.id))}>Claim</button>}
@@ -334,6 +337,35 @@ function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: b
           <button type="submit" disabled={!title.trim()}>Add task</button>
         </form>
       )}
+    </section>
+  );
+}
+
+/** What GitHub saw, newest first: pushes, pull requests, reviews, robot checks. */
+function EventList({ events }: { events: QuestEvent[] }) {
+  if (!events.length) return null;
+  return (
+    <ul className="quest-events">
+      {events.map((e) => (
+        <li key={e.id} className={`event-${eventTone(e)}`}>
+          {e.url ? <a href={e.url} target="_blank" rel="noreferrer">{describeEvent(e)}</a> : describeEvent(e)}
+          <small>
+            {e.login ? ` · ${e.login}` : ''} · {new Date(e.createdAt.replace(' ', 'T') + (e.createdAt.endsWith('Z') ? '' : 'Z')).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          </small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The quest branch's own activity (pushes and pull requests not on a task branch). */
+function QuestActivity({ d }: { d: Detail }) {
+  const own = d.events.filter((e) => e.taskId == null).slice(0, 8);
+  if (!own.length) return null;
+  return (
+    <section>
+      <h2>On GitHub</h2>
+      <EventList events={own} />
     </section>
   );
 }
