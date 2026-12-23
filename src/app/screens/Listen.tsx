@@ -22,6 +22,8 @@ export function Listen() {
   const [model, setModel] = useState<ModelState>(modelState);
   const [consent, setConsent] = useState(hasModelConsent);
   const [since, setSince] = useState<number | null>(null);
+  /** The last finished piece: when, and whether it became text. Shows the listener is still going. */
+  const [last, setLast] = useState<{ at: string; what: 'text' | 'quiet' | 'nothing' } | null>(null);
   const [now, setNow] = useState(Date.now());
   const key = useRef(practiceKey(new Date()));
   const stream = useRef<MediaStream | null>(null);
@@ -48,8 +50,9 @@ export function Listen() {
     chain.current = chain.current.then(async () => {
       try {
         const samples = await toWhisperSamples(audio);
-        if (isQuiet(samples)) return;
+        if (isQuiet(samples)) return setLast({ at: endedAt, what: 'quiet' });
         const text = cleanPiece(await transcribeSamples(samples, getSpeechModel()));
+        setLast({ at: endedAt, what: text ? 'text' : 'nothing' });
         if (!text) return;
         const piece = { startedAt, endedAt, text };
         const next = [...((await get<ListenPiece[]>(key.current, store)) ?? []), piece];
@@ -67,39 +70,101 @@ export function Listen() {
   function recordPiece() {
     if (!stream.current || !on.current) return;
     const type = pickAudioType();
-    const rec = new MediaRecorder(stream.current, type ? { mimeType: type } : undefined);
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(stream.current, type ? { mimeType: type } : undefined);
+    } catch {
+      recorder.current = null; // the microphone went away: the watchdog opens it again
+      return;
+    }
     const chunks: Blob[] = [];
     const startedAt = new Date().toISOString();
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onerror = () => rec.state !== 'inactive' && rec.stop();
     rec.onstop = () => {
+      window.clearTimeout(timer.current);
       const audio = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
       chunks.length = 0;
       if (audio.size) handlePiece(audio, startedAt, new Date().toISOString());
+      if (recorder.current === rec) recorder.current = null;
       recordPiece();
     };
-    rec.start(1000);
+    try {
+      rec.start(1000);
+    } catch {
+      recorder.current = null;
+      return;
+    }
     recorder.current = rec;
     timer.current = window.setTimeout(() => rec.state !== 'inactive' && rec.stop(), PIECE_SECONDS * 1000);
   }
 
-  async function startListening() {
-    setError(null);
+  /** Opens the microphone. If it ends (a device change, the browser pausing it), the watchdog opens it again. */
+  async function openMic(): Promise<boolean> {
     try {
       // No noise suppression: it is tuned for one voice close to the phone, not a room.
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+      if (!on.current) {
+        s.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      stream.current = s;
+      return true;
     } catch (e) {
       setError((e as Error).name === 'NotAllowedError' ? 'Microphone blocked. Allow it in your browser settings.' : 'Could not start the microphone on this device.');
-      return;
+      return false;
     }
-    key.current = practiceKey(new Date());
-    on.current = true;
-    setListening(true);
-    setSince(Date.now());
+  }
+
+  async function keepAwake() {
+    if (!on.current || document.visibilityState !== 'visible') return;
     try {
       wake.current = (await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<WakeLock> } }).wakeLock?.request('screen')) ?? null;
     } catch {
       wake.current = null; // the screen may sleep; the browser then pauses the microphone
     }
+  }
+
+  /**
+   * Every 15 seconds while listening: if the microphone ended or the recorder stopped without starting the next
+   * piece, start again. Without this one lost microphone ends the listening while the screen still says it's on.
+   */
+  async function watchdog() {
+    if (!on.current) return;
+    const live = stream.current?.getAudioTracks().some((t) => t.readyState === 'live');
+    if (!live) {
+      stream.current?.getTracks().forEach((t) => t.stop());
+      stream.current = null;
+      if (!(await openMic())) return;
+      setError(null);
+    }
+    if (!recorder.current || recorder.current.state === 'inactive') recordPiece();
+  }
+
+  useEffect(() => {
+    if (!listening) return;
+    const t = window.setInterval(() => void watchdog(), 15_000);
+    // The browser drops the screen lock when the tab is hidden; take it again when it's back.
+    const onVisible = () => void keepAwake();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [listening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function startListening() {
+    setError(null);
+    on.current = true;
+    if (!(await openMic())) {
+      on.current = false;
+      return;
+    }
+    key.current = practiceKey(new Date());
+    setListening(true);
+    setSince(Date.now());
+    setLast(null);
+    await keepAwake();
     recordPiece();
   }
 
@@ -143,6 +208,13 @@ export function Listen() {
       ) : listening ? (
         <div className="voice-banner listening">
           <strong>🔴 Listening · {minutes} min</strong>
+          <p className="small">
+            {last
+              ? `Last piece ${new Date(last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${
+                  last.what === 'text' ? 'written down' : last.what === 'quiet' ? 'too quiet, skipped' : 'no words heard'
+                }.`
+              : `The first piece is written down after ${PIECE_SECONDS / 60} minutes.`}
+          </p>
           <p>Tell the team the listener is on. Keep this screen open and the device plugged in.</p>
           <button className="secondary" onClick={stopListening}>Stop listening</button>
         </div>
