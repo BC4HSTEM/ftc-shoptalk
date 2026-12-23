@@ -80,10 +80,36 @@ who goes first.
 |---|---|---|
 | Q1 | Who's at the keyboard; quests, tasks, roles, proposals and approvals (API, tested) | done |
 | Q1b | Quest board screens: browse, accept, claim, propose, mentor review; branch layout and role names in the config | done |
-| Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | |
+| Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | done (see below) |
 | Q3 | Quest companion on the dev computers: `./gradlew quest` checks with Garrett the Carrot as guide (`GET /api/quests/for-branch`), then SourceTree and Android Studio one-click actions, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
 | Q4 | Profiles: personal themes (Pit Crew, Studio, Garden, Hive), carrots, badges, skill tree; quests linked to notebook entries | |
 | Q5 | AI drafts the task split and checks from a mentor's PARTY prose; the mentor edits and posts | |
+
+## GitHub moves the steps (Q2)
+
+The season repo's GitHub Action (`.github/workflows/shoptalk.yml`) tells ShopTalk what happens on quest branches, with
+the same ingest token it uses for commits:
+
+| On GitHub | On the quest page | The task |
+|---|---|---|
+| A push (the first one makes the branch) | "Branch made and pushed 2 commits" | stays as it is |
+| A pull request opened from a task branch | "Pull request #14 opened" | **In review** |
+| Robot checks finish on that branch | "Robot checks passed" or "failed" | stays |
+| A review | "Review: approved" or "changes asked for" | stays |
+| The pull request merged | "Pull request #14 merged" | **Done** |
+| The pull request closed without merging | "… closed without merging" | back to **Being coded** |
+
+ShopTalk matches a branch to its quest or task by name (`placeBranch` and `taskOf` in `src/shared/questEvents.ts`) and
+ignores branches it doesn't know. Done never goes backwards on its own, and a mentor can still set any task's status by
+hand. A quest is finished by a mentor, not by a merge.
+
+**The side quest check.** A pull request from a side quest branch (`…/self/…`) into a team branch gets a check called
+**Side quest check**. It passes once a mentor has approved the side quest for the team, and until then it says how to
+propose it. It is advisory: branch protection is unchanged, so it shows red but doesn't block the merge. Making it
+required is a mentor decision (see Open questions).
+
+Each event keeps the GitHub login of whoever did it. GitHub already shows that publicly; ShopTalk only shows it on the
+quest page. Matching logins to roster names is for Q4 profiles.
 
 ## The student is the hero, the coach is the guide
 
@@ -138,5 +164,5 @@ of quests. This is planned after Q5; not started.
 
 ## Open questions
 
-- **Side quest merge check (Q2).** A failing check is visible to everyone. Making it block the merge needs a
-  required status check in branch protection, which needs a mentor decision.
+- **Side quest merge check (Q2).** Built and advisory: a failing check is visible to everyone. Making it block the
+  merge needs "Side quest check" as a required status check in branch protection, which needs a mentor decision.
