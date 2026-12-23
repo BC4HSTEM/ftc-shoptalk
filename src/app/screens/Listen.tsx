@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createStore, del, get, set } from 'idb-keyval';
 import { getSpeechModel } from '../queue';
 import { navigate } from '../router';
+import { api, errorText, type ApiError } from '../api';
 import { pickAudioType } from '../media';
 import { giveModelConsent, hasModelConsent, MODEL_MB, modelState, onModelState, toWhisperSamples, transcribeSamples, type ModelState } from '../transcribe';
 import { cleanPiece, formatPractice, isQuiet, PIECE_SECONDS, practiceKey, type ListenPiece } from '../../shared/listen';
@@ -23,6 +24,11 @@ export function Listen() {
   const [consent, setConsent] = useState(hasModelConsent);
   const [since, setSince] = useState<number | null>(null);
   /** The last finished piece: when, and whether it became text. Shows the listener is still going. */
+  /** Whether pieces also go to the team's Google Doc (null until ShopTalk answers), and why the last send failed. */
+  const [docOn, setDocOn] = useState<boolean | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+  const sending = useRef(false);
+  const docOnNow = useRef<boolean | null>(null); // docOn for callbacks made before it was known
   const [last, setLast] = useState<{ at: string; what: 'text' | 'quiet' | 'nothing' } | null>(null);
   const [now, setNow] = useState(Date.now());
   const key = useRef(practiceKey(new Date()));
@@ -34,6 +40,19 @@ export function Listen() {
   const on = useRef(false);
 
   useEffect(() => onModelState(setModel), []);
+  useEffect(() => {
+    api<{ on: boolean }>('/api/admin/listen/doc').then(
+      (r) => {
+        setDocOn(r.on);
+        docOnNow.current = r.on;
+        if (r.on) void sendWaiting();
+      },
+      () => {
+        setDocOn(false);
+        docOnNow.current = false;
+      },
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     void get<ListenPiece[]>(key.current, store).then((p) => p && setPieces(p));
     return () => stopListening();
@@ -58,12 +77,48 @@ export function Listen() {
         const next = [...((await get<ListenPiece[]>(key.current, store)) ?? []), piece];
         await set(key.current, next, store);
         setPieces(next);
+        void sendWaiting();
       } catch (e) {
         setError(`A piece could not be turned into text: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         setWorking((n) => n - 1);
       }
     });
+  }
+
+  /**
+   * Sends today's pieces that haven't reached the team's Google Doc yet, oldest first. One that fails stays waiting
+   * and goes with the next piece (or the watchdog, every 15 seconds), so a Wi-Fi drop loses nothing.
+   */
+  async function sendWaiting() {
+    if (sending.current || !docOnNow.current) return;
+    sending.current = true;
+    try {
+      for (;;) {
+        const all = (await get<ListenPiece[]>(key.current, store)) ?? [];
+        const i = all.findIndex((p) => !p.sent);
+        if (i < 0) break;
+        const { startedAt, endedAt, text } = all[i];
+        try {
+          await api('/api/admin/listen/pieces', { body: { startedAt, endedAt, text } });
+        } catch (e) {
+          const status = (e as ApiError).status;
+          if (status === 503) {
+            setDocOn(false);
+            docOnNow.current = false;
+          }
+          setDocError(status === 401 || status === 403 ? 'Mentor mode ended: unlock it again to send to the team doc.' : errorText(e));
+          break;
+        }
+        const now = (await get<ListenPiece[]>(key.current, store)) ?? [];
+        const marked = now.map((p) => (p.startedAt === startedAt ? { ...p, sent: true } : p));
+        await set(key.current, marked, store);
+        setPieces(marked);
+        setDocError(null);
+      }
+    } finally {
+      sending.current = false;
+    }
   }
 
   /** Record one piece; when it stops, start the next while this one is transcribed. */
@@ -139,6 +194,7 @@ export function Listen() {
       setError(null);
     }
     if (!recorder.current || recorder.current.state === 'inactive') recordPiece();
+    void sendWaiting();
   }
 
   useEffect(() => {
@@ -196,7 +252,9 @@ export function Listen() {
       <h1>Practice listener</h1>
       <p className="hint">
         This device writes down what it hears during practice. Every two minutes the recording is turned into text here and the audio is deleted.
-        The text stays on this device: nothing is sent and no AI reads it.
+        {docOn
+          ? 'The text is kept on this device and each piece also goes to the team’s Google Doc. No AI reads it.'
+          : 'The text stays on this device: nothing is sent and no AI reads it.'}
       </p>
 
       {!consent ? (
@@ -227,6 +285,15 @@ export function Listen() {
       )}
       {working > 0 && <p className="hint">Turning {working} piece{working === 1 ? '' : 's'} into text…</p>}
       {error && <p className="error">{error}</p>}
+
+      {docOn && pieces.length > 0 && (
+        <p className="hint">
+          {pieces.every((p) => p.sent)
+            ? 'All of today’s pieces are in the team’s Google Doc.'
+            : `${pieces.filter((p) => !p.sent).length} piece${pieces.filter((p) => !p.sent).length === 1 ? '' : 's'} waiting to go to the team’s Google Doc.`}
+          {docError && ` (${docError})`}
+        </p>
+      )}
 
       <section>
         <h2>Today</h2>

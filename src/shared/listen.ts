@@ -1,11 +1,21 @@
 /**
  * Practice listener (step 1): a mentor's shared laptop or iPad listens through practice and turns it into text.
  * Audio is cut into short pieces, each piece is transcribed on the device and then thrown away.
- * In this step the text stays on that device too: nothing is sent and no AI sees it.
+ * The text stays on that device. If the team set up docs/listen-to-doc.gs, each piece also goes to the team's own
+ * Google Doc (through ShopTalk, so the doc's address and token stay secret). No AI sees it.
  */
 
-/** One transcribed piece of practice. */
-export type ListenPiece = { startedAt: string; endedAt: string; text: string };
+import { z } from 'zod';
+
+/** One transcribed piece of practice. sent: it reached the team's Google Doc (only when that is set up). */
+export type ListenPiece = { startedAt: string; endedAt: string; text: string; sent?: boolean };
+
+/** What the listen page sends to ShopTalk for the team's Google Doc. */
+export const ListenPieceSchema = z.object({
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  text: z.string().trim().min(1).max(20_000),
+});
 
 /** How long each recorded piece is before it is transcribed (and its audio dropped). */
 export const PIECE_SECONDS = 120;
