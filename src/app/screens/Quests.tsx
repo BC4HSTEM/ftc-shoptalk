@@ -58,7 +58,7 @@ export function Quests({ config, me, onMeChanged }: { config: PublicConfig; me: 
         ) : (
           <>
             <button onClick={() => navigate(`/quests/new?kind=team${robot ? `&robot=${robot}` : ''}`)}>Propose a challenge</button>
-            <button className="secondary" onClick={() => navigate(`/quests/new?kind=self${robot ? `&robot=${robot}` : ''}`)}>Start a self challenge</button>
+            <button className="secondary" onClick={() => navigate(`/quests/new?kind=self${robot ? `&robot=${robot}` : ''}`)}>Start a side quest</button>
           </>
         )}
       </div>
@@ -81,7 +81,7 @@ export function Quests({ config, me, onMeChanged }: { config: PublicConfig; me: 
           />
           {(mentor || myId != null) && (
             <Section
-              title={mentor ? 'Self challenges' : 'Your self challenges'}
+              title={mentor ? 'Side quests' : 'Your side quests'}
               hint={mentor ? 'Students exploring on their own. Only the author and mentors see these.' : 'Yours to explore. Only you and mentors can see them.'}
               quests={[...mineDeclined, ...mineSelf]}
               config={config}

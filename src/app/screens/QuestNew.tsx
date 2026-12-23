@@ -23,7 +23,7 @@ export function QuestNew({ config, me, onMeChanged }: { config: PublicConfig; me
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const heading = mentor ? 'Post a challenge' : kind === 'self' ? 'Start a self challenge' : 'Propose a challenge';
+  const heading = mentor ? 'Post a challenge' : kind === 'self' ? 'Start a side quest' : 'Propose a challenge';
   const intro = mentor
     ? 'It opens for the team right away. Then split it into tasks so several students can work on it at once.'
     : kind === 'self'

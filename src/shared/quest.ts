@@ -3,8 +3,8 @@
  *
  * - A mentor posts a team challenge (a quest) for a robot. Students accept it in a role, split it into tasks and
  *   claim tasks, each on its own branch, so several people work on one quest without trampling each other.
- * - A student can propose a team challenge (a mentor approves it), or start a self challenge to explore on their
- *   own. A self challenge never touches team branches until a mentor approves bringing it to the team.
+ * - A student can propose a team challenge (a mentor approves it), or start a side quest to explore on their
+ *   own. A side quest never touches team branches until a mentor approves bringing it to the team.
  *
  * Rules only: no Hono, no D1, so they can be tested directly.
  */
@@ -15,7 +15,7 @@ export type QuestKind = (typeof QUEST_KINDS)[number];
 
 /**
  * - self: a student's own challenge, theirs to explore; it stays off team branches.
- * - proposed: waiting for a mentor (a student's team challenge, or a self challenge asking to join the team).
+ * - proposed: waiting for a mentor (a student's team challenge, or a side quest asking to join the team).
  * - open: a team challenge people can accept.
  * - declined: a proposed team challenge a mentor said no to (with a note). Its author can edit and propose again.
  * - done, archived: finished, or put away.
@@ -177,7 +177,7 @@ export const SIGN_IN_FIRST = 'Sign in with your own PIN first, so ShopTalk knows
 
 /** Status and kind of a new quest, or why this person can't create it. */
 export function createAs(actor: Actor, kind: QuestKind): { ok: true; status: QuestStatus } | Refusal {
-  if (actor.mentor) return kind === 'self' ? no(409, 'Self challenges are for students. Post a team challenge instead.') : { ok: true, status: 'open' };
+  if (actor.mentor) return kind === 'self' ? no(409, 'Side quests are for students. Post a team challenge instead.') : { ok: true, status: 'open' };
   if (actor.personId == null) return no(401, SIGN_IN_FIRST);
   return { ok: true, status: kind === 'self' ? 'self' : 'proposed' };
 }
@@ -190,28 +190,28 @@ export function mayEdit(actor: Actor, q: QuestFacts): Verdict {
   return q.status === 'self' || q.status === 'proposed' || q.status === 'declined' ? yes : no(409, 'A mentor has opened this challenge; ask a mentor to change it.');
 }
 
-/** Ask a mentor to approve: a self challenge joining the team, or a declined team challenge, edited, trying again. */
+/** Ask a mentor to approve: a side quest joining the team, or a declined team challenge, edited, trying again. */
 export function mayPropose(actor: Actor, q: QuestFacts): Verdict {
   if (actor.personId == null) return no(401, SIGN_IN_FIRST);
   if (q.ownerId !== actor.personId) return no(403, 'Only its author can propose this challenge.');
   return q.status === 'self' || q.status === 'declined' ? yes : no(409, `This challenge is ${q.status}; there is nothing to propose.`);
 }
 
-/** What a mentor's approve or decline does. Approving makes it a team quest; declining a self challenge leaves it the author's. */
+/** What a mentor's approve or decline does. Approving makes it a team quest; declining a side quest leaves it the author's. */
 export function review(q: QuestFacts, decision: 'approve' | 'decline'): { ok: true; kind: QuestKind; status: QuestStatus } | Refusal {
   if (q.status !== 'proposed') return no(409, `Only proposed challenges are reviewed; this one is ${q.status}.`);
   if (decision === 'approve') return { ok: true, kind: 'team', status: 'open' };
   return { ok: true, kind: q.kind, status: q.kind === 'self' ? 'self' : 'declined' };
 }
 
-/** Accept a quest in a role. Team quests once open; a self challenge is its author's alone. */
+/** Accept a quest in a role. Team quests once open; a side quest is its author's alone. */
 export function mayJoin(actor: Actor, q: QuestFacts): Verdict {
   if (actor.personId == null) return no(401, SIGN_IN_FIRST);
-  if (q.kind === 'self') return q.ownerId === actor.personId ? yes : no(403, "This is someone's self challenge: theirs to explore.");
+  if (q.kind === 'self') return q.ownerId === actor.personId ? yes : no(403, "This is someone's side quest: theirs to explore.");
   return q.status === 'open' ? yes : no(409, q.status === 'proposed' ? 'A mentor has not opened this challenge yet.' : `This challenge is ${q.status}.`);
 }
 
-/** Add or change tasks: mentors on any quest; the author on their own self challenge. */
+/** Add or change tasks: mentors on any quest; the author on their own side quest. */
 export function mayPlanTasks(actor: Actor, q: QuestFacts): Verdict {
   if (actor.mentor) return yes;
   if (actor.personId == null) return no(401, SIGN_IN_FIRST);

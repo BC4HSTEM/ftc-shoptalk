@@ -182,7 +182,7 @@ function MentorReview({ d, run }: { d: Detail; run: (a: () => Promise<unknown>) 
         <h2>Review</h2>
         <p className="hint">
           {q.kind === 'self'
-            ? `${q.ownerName ?? 'A student'} wants to bring their self challenge to the team. Approving makes it an open team quest, and its work may then be merged into team branches.`
+            ? `${q.ownerName ?? 'A student'} wants to bring their side quest to the team. Approving makes it an open team quest, and its work may then be merged into team branches.`
             : `${q.ownerName ?? 'A student'} proposed this challenge. Approving opens it for the team.`}
         </p>
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="A note for them (needed to decline: say what would make it a yes)" />
