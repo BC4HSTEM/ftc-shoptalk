@@ -318,3 +318,16 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .quest-form .label { display: flex; align-items: center; gap: 8px; }
 .send-quest { width: 100%; margin-top: 18px; padding: 14px; font-weight: 800; background: #ff8a3d; color: #111a2e; border: none; }
 .add-task { display: grid; gap: 8px; margin-top: 12px; }
+
+/* Notebook photos open over the app (the home-screen app has no Back button). */
+.photo-open { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.photo-viewer {
+  position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.92);
+  display: flex; align-items: center; justify-content: center;
+  padding: max(3.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+}
+.photo-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-close {
+  position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: 0.75rem;
+  font-size: 1.1rem; padding: 0.5rem 0.9rem;
+}
