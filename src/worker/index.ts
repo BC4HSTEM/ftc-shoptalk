@@ -13,6 +13,7 @@ import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../sh
 import { resolveRobotId } from '../shared/robots';
 import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookEntry } from '../shared/notebook';
+import { ListenPieceSchema } from '../shared/listen';
 import { canvaCsv, canvaPages, notepadHtml } from '../shared/canva';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
@@ -241,6 +242,28 @@ app.get('/api/roster', async (c) => {
 });
 
 // ---------------------------------------------------------------- mentors only (/api/admin/*)
+
+// The practice listener's pieces go to the team's Google Doc through a small Apps Script (docs/listen-to-doc.gs).
+// Its address and token are Worker secrets, so a device never sees them.
+const listenDoc = (env: Env) =>
+  typeof env.LISTEN_DOC_URL === 'string' && env.LISTEN_DOC_URL && typeof env.LISTEN_DOC_TOKEN === 'string' && env.LISTEN_DOC_TOKEN
+    ? { url: env.LISTEN_DOC_URL, token: env.LISTEN_DOC_TOKEN }
+    : null;
+
+app.get('/api/admin/listen/doc', (c) => c.json({ ok: true, on: listenDoc(c.env) !== null }));
+
+app.post('/api/admin/listen/pieces', async (c) => {
+  const doc = listenDoc(c.env);
+  if (!doc) return fail(c, { status: 503, error: 'The team Google Doc is not set up (docs/listen-to-doc.gs).' });
+  const parsed = ListenPieceSchema.safeParse(await readJson(c));
+  if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
+  const answer = await fetch(doc.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: doc.token, ...parsed.data }) }).then(
+    async (res) => (res.ok ? ((await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null) : null),
+    () => null,
+  );
+  if (!answer?.ok) return c.json({ ok: false, error: answer?.error ? `The Google Doc script said: ${answer.error}` : 'The Google Doc did not answer. Pieces wait and are sent again.' }, 502);
+  return c.json({ ok: true });
+});
 
 app.get('/api/admin/roster', async (c) => {
   const { results } = await c.env.DB.prepare(`SELECT ${ADMIN_ROSTER_COLS} FROM roster ORDER BY active DESC, name COLLATE NOCASE`).all();

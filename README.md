@@ -105,6 +105,9 @@ If someone pastes a real URL or key into the config, the check refuses it.
 4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos, a short video or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
+## Practice listener to the team's Google Doc
+On a mentor-unlocked laptop or iPad, **Listen** turns practice into text every two minutes, on the device. To skip copying it out, each piece can also go to one Google Doc in the team Drive, under a heading for the day. A free Google Apps Script in the team's Google account writes the doc. ShopTalk keeps its address and token as Worker secrets (`LISTEN_DOC_URL`, `LISTEN_DOC_TOKEN`), so the device never sees them. Setup steps are at the top of [docs/listen-to-doc.gs](docs/listen-to-doc.gs). Without the secrets, the text stays on the device. Pieces that can't be sent (no Wi-Fi, mentor mode ended) wait on the device and go out later.
+
 ## Game Watch
 Set `gameWatch.url` in `shoptalk.config.json` to the page where the game's documents are listed with versions. For FTC, that's `https://ftc-resources.firstinspires.org/ftc/game`. Every hour the Worker reads the page, which is about 16 KB.
 - **First check.** It saves the manual, each section and each team update as the starting point. Nothing counts as new yet.
