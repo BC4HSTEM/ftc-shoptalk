@@ -58,6 +58,7 @@ function MediaStrip({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture'
   const [items, setItems] = useState<MediaItem[]>(entry.media ?? []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   if (!items.length) return null;
   const toggle = async (m: MediaItem) => {
     const k = `${m.kind}${m.n}`;
@@ -82,7 +83,10 @@ function MediaStrip({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture'
               {m.kind === 'video' ? (
                 <video src={src} controls playsInline preload="metadata" />
               ) : (
-                <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={`Photo ${m.n + 1}`} loading="lazy" /></a>
+                // Opened here, not as a link: the home-screen app has no Back button to get out of a bare picture.
+                <button className="photo-open" onClick={() => setOpen(src)} aria-label={`Open photo ${m.n + 1}`}>
+                  <img src={src} alt={`Photo ${m.n + 1}`} loading="lazy" />
+                </button>
               )}
               {(mentor || m.approvedAt) && <span className={`badge${m.approvedAt ? '' : ' off'}`}>{m.approvedAt ? 'approved' : 'not approved'}</span>}
               {mentor && (
@@ -100,7 +104,23 @@ function MediaStrip({ entry }: { entry: Extract<NotebookEntry, { kind: 'capture'
         </p>
       )}
       {error && <p className="error">{error}</p>}
+      {open && <PhotoViewer src={open} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** A photo over the whole screen, with Close. Tapping anywhere or pressing Escape also closes it. */
+function PhotoViewer({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="photo-viewer" role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}>
+      <button className="photo-close" onClick={onClose}>✕ Close</button>
+      <img src={src} alt="" />
+    </div>
   );
 }
 
