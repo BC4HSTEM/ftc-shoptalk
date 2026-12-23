@@ -89,7 +89,7 @@ const parseList = (v: unknown): string[] => {
   }
 };
 
-/** A self challenge is seen only by its author and mentors: room to explore without an audience. */
+/** A side quest is seen only by its author and mentors: room to explore without an audience. */
 const visible = (actor: Actor, q: QuestFacts) => actor.mentor || q.kind === 'team' || q.ownerId === actor.personId;
 
 export function registerQuestRoutes(
@@ -112,7 +112,7 @@ export function registerQuestRoutes(
       .first();
     return row ? toTask(row) : null;
   }
-  const notFound = (c: C) => fail(c, 404, 'No such quest (or it is someone else’s self challenge).');
+  const notFound = (c: C) => fail(c, 404, 'No such quest (or it is someone else’s side quest).');
 
   /** The board: quests for one robot or all, newest first; archived ones only when asked for. */
   app.get('/api/quests', async (c) => {
@@ -162,7 +162,7 @@ export function registerQuestRoutes(
 
   /**
    * Which quest a git branch belongs to, for `./gradlew quest` on a student's computer. Answers with the quest page's
-   * payload plus `task` when the branch is a task branch. A self challenge is shown here to anyone who already has its
+   * payload plus `task` when the branch is a task branch. A side quest is shown here to anyone who already has its
    * exact branch name (the branch is in the repository anyway). On a robot's main branch it lists the open quests and
    * their task branches instead, so the checker can say where to go.
    */
@@ -232,7 +232,7 @@ export function registerQuestRoutes(
     };
   }
 
-  /** A mentor posts a team challenge; a student proposes one, or starts a self challenge. */
+  /** A mentor posts a team challenge; a student proposes one, or starts a side quest. */
   app.post('/api/quests', async (c) => {
     const parsed = NewQuestSchema.safeParse(await body(c));
     if (!parsed.success) return invalid(c, parsed.error);
@@ -253,7 +253,7 @@ export function registerQuestRoutes(
     )
       .bind(n.kind, as.status, robot.id, n.title, slug, n.problem, n.plan ?? null, n.doneWhen, ownerId, as.status === 'open' ? now() : null)
       .first<{ id: number }>();
-    // The author of a self challenge is its coder from the start.
+    // The author of a side quest is its coder from the start.
     if (n.kind === 'self' && ownerId != null) {
       await c.env.DB.prepare("INSERT INTO quest_members (quest_id, person_id, role) VALUES (?, ?, 'coder')").bind(row!.id, ownerId).run();
     }
@@ -278,7 +278,7 @@ export function registerQuestRoutes(
     return c.json({ ok: true });
   });
 
-  /** The author asks a mentor to approve: a self challenge joining the team, or an edited declined challenge. */
+  /** The author asks a mentor to approve: a side quest joining the team, or an edited declined challenge. */
   app.post('/api/quests/:id/propose', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));
     if (!q) return notFound(c);
@@ -321,7 +321,7 @@ export function registerQuestRoutes(
     return c.json({ ok: true });
   });
 
-  /** Split a quest into tasks (mentors; or the author of a self challenge). */
+  /** Split a quest into tasks (mentors; or the author of a side quest). */
   app.post('/api/quests/:id/tasks', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));
     if (!q) return notFound(c);
@@ -407,7 +407,7 @@ export function registerQuestRoutes(
     if (!parsed.success) return invalid(c, parsed.error);
     const r = review(q, parsed.data.decision);
     if (!r.ok) return fail(c, r.status, r.error);
-    // A self challenge becoming a team quest keeps its branch word: the work moves from self/<slug> to quest/<slug>.
+    // A side quest becoming a team quest keeps its branch word: the work moves from self/<slug> to quest/<slug>.
     await c.env.DB.prepare(
       `UPDATE quests SET kind = ?, status = ?, review_note = ?, approved_at = CASE WHEN ? = 'open' THEN ? ELSE approved_at END, updated_at = ? WHERE id = ?`,
     )
@@ -423,7 +423,7 @@ export function registerQuestRoutes(
     const parsed = MentorQuestPatchSchema.safeParse(await body(c));
     if (!parsed.success) return invalid(c, parsed.error);
     const p = parsed.data;
-    if (p.status && q.kind === 'self') return fail(c, 409, 'Approve a self challenge first; then it can be finished or archived like any team quest.');
+    if (p.status && q.kind === 'self') return fail(c, 409, 'Approve a side quest first; then it can be finished or archived like any team quest.');
     if (p.status === 'open' && q.status === 'proposed') return fail(c, 409, 'Use approve for a proposed challenge, so its author sees your note.');
     const sets: string[] = [];
     const args: unknown[] = [];

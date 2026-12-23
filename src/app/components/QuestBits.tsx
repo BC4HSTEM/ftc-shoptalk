@@ -4,7 +4,7 @@ import { navigate } from '../router';
 import type { QuestStatus } from '../../shared/quest';
 
 export const STATUS_LABELS: Record<QuestStatus, string> = {
-  self: 'Self challenge',
+  self: 'Side quest',
   proposed: 'Waiting for a mentor',
   open: 'Open',
   declined: 'Not yet: see the note',

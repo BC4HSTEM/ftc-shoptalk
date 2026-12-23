@@ -36,7 +36,7 @@ describe('branch names', () => {
     expect(uniqueSlug('turret', new Set())).toBe('turret');
     expect(uniqueSlug('turret', new Set(['turret', 'turret-2']))).toBe('turret-3');
   });
-  it('puts quests, tasks and self challenges in separate folders, each robot under its own branch folder', () => {
+  it('puts quests, tasks and side quests in separate folders, each robot under its own branch folder', () => {
     expect(questBranch({ id: 'green' }, { kind: 'team', slug: 'turret' })).toBe('bots/green/quest/turret');
     expect(taskBranch({ id: 'green' }, 'turret', 'aim-math')).toBe('bots/green/task/turret-aim-math');
     expect(questBranch({ id: 'orange' }, { kind: 'self', slug: 'led-colors' })).toBe('bots/orange/self/led-colors');
@@ -51,7 +51,7 @@ describe('who may do what', () => {
   const openQ = { kind: 'team' as const, status: 'open' as const, ownerId: null };
   const proposedQ = { kind: 'team' as const, status: 'proposed' as const, ownerId: 7 };
 
-  it('mentors post open team challenges; students propose them or start self challenges', () => {
+  it('mentors post open team challenges; students propose them or start side quests', () => {
     expect(createAs(mentor, 'team')).toEqual({ ok: true, status: 'open' });
     expect(createAs(sam, 'team')).toEqual({ ok: true, status: 'proposed' });
     expect(createAs(sam, 'self')).toEqual({ ok: true, status: 'self' });
@@ -63,7 +63,7 @@ describe('who may do what', () => {
     expect(mayEdit(sam, { ...proposedQ, status: 'open' })).toMatchObject({ status: 409 });
     expect(mayEdit(mentor, openQ).ok).toBe(true);
   });
-  it('approving brings a self challenge to the team; declining leaves it the author’s', () => {
+  it('approving brings a side quest to the team; declining leaves it the author’s', () => {
     expect(mayPropose(sam, selfQ).ok).toBe(true);
     expect(review({ ...selfQ, status: 'proposed' }, 'approve')).toEqual({ ok: true, kind: 'team', status: 'open' });
     expect(review({ ...selfQ, status: 'proposed' }, 'decline')).toEqual({ ok: true, kind: 'self', status: 'self' });
@@ -77,7 +77,7 @@ describe('who may do what', () => {
     expect(mayMergeToTeam(openQ)).toBe(true);
     expect(mayMergeToTeam({ ...openQ, status: 'done' })).toBe(true);
   });
-  it('anyone signed in joins an open team quest; a self challenge is its author’s alone', () => {
+  it('anyone signed in joins an open team quest; a side quest is its author’s alone', () => {
     expect(mayJoin(ana, openQ).ok).toBe(true);
     expect(mayJoin(ana, proposedQ)).toMatchObject({ status: 409 });
     expect(mayJoin(ana, selfQ)).toMatchObject({ status: 403 });
@@ -203,7 +203,7 @@ describe('quest routes', () => {
     expect(people.Theo.id).toBeGreaterThan(0);
   });
 
-  it('a self challenge is private, stays off team branches, and joins the team only after a mentor approves', async () => {
+  it('a side quest is private, stays off team branches, and joins the team only after a mentor approves', async () => {
     const { m, pc, sitDown } = await setUp();
     await sitDown('Rae');
     const made = await pc('/api/quests', {

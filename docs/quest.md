@@ -25,7 +25,7 @@ passed.
 | Who | Can |
 |---|---|
 | Mentor (mentor PIN) | post team challenges; split them into tasks; approve or decline proposals; finish or archive quests; line quests up in a series |
-| Student (their own PIN) | accept a team quest in a role; claim a task; propose a team challenge; start a self challenge |
+| Student (their own PIN) | accept a team quest in a role; claim a task; propose a team challenge; start a side quest |
 
 **Who's at the keyboard.** Dev computers are shared, so a student types their personal PIN to sign in as themselves on
 that computer. It lasts 12 hours, or until they lock it or someone else signs in. Mentors give out PINs on the roster
@@ -48,11 +48,11 @@ Every role earns credit, and one person can hold several.
 mentor posts ───────────────────────────────► open ──► done ──► archived
 student proposes ──► proposed ──approve──────► open
                         └──decline (note)──► declined ──edit, propose again──► proposed
-student self challenge ──► self ──propose──► proposed ──approve──► open (now a team quest)
+student side quest ──► self ──propose──► proposed ──approve──► open (now a team quest)
                                                 └──decline (note)──► self (still theirs)
 ```
 
-**Self challenges** are for exploring. Only the author and mentors can see one, and its work stays on its own branch.
+**Side quests** (a quest a mentor hasn't approved; `self` in the data and the branch name) are for exploring. Only the author and mentors can see one, and its work stays on its own branch.
 It reaches team branches only after a mentor approves bringing it to the team. Students never need permission to
 explore.
 
@@ -65,7 +65,7 @@ records who committed.
 |---|---|---|
 | Team quest | `bots/<robot>/quest/<quest>` | `bots/<robot>/main`, by a mentor |
 | Task | `bots/<robot>/task/<quest>-<task>` | the quest branch, by pull request |
-| Self challenge | `bots/<robot>/self/<quest>` | nothing, until approved; then into the quest branch |
+| Side quest | `bots/<robot>/self/<quest>` | nothing, until approved; then into the quest branch |
 
 Mentor bots use `bots/mentors/<robot>/…`. Quest and task branches are in separate folders on purpose: git can't have a
 branch `x` and a branch `x/y` at the same time.
@@ -138,5 +138,5 @@ of quests. This is planned after Q5; not started.
 
 ## Open questions
 
-- **Self-challenge merge check (Q2).** A failing check is visible to everyone. Making it block the merge needs a
+- **Side quest merge check (Q2).** A failing check is visible to everyone. Making it block the merge needs a
   required status check in branch protection, which needs a mentor decision.
