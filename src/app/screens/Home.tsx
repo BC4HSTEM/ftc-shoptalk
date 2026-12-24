@@ -48,8 +48,8 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/alumni/board')}>Alumni</button>
         <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
-        {me.role === 'mentor' && <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>}
-        {me.role === 'mentor' && <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>}
+        <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>
+        <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>
       </nav>
       <p className="note">
         {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}
