@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminAlumni, adminAlumniPin, adminRemoveAlumni, adminRemoveAlumniItem, adminSetAlumniStatus, errorText, type AlumniPerson } from '../api';
+import { adminAlumni, adminAlumniPhotoOk, adminAlumniPin, adminRemoveAlumniPhoto, adminRemoveAlumni, adminRemoveAlumniItem, adminSetAlumniStatus, errorText, type AlumniPerson } from '../api';
 import { AlumniCard } from '../components/AlumniCard';
 import { navigate } from '../router';
 
@@ -54,6 +54,17 @@ export function AdminAlumni() {
               Remove entry
             </button>
           </p>
+          {p.photo && (
+            <p className="alumni-admin">
+              {p.photoOk ? <span>Picture approved</span> : <span className="status-pending">Picture waiting for you</span>}
+              {p.photoOk ? (
+                <button className="link" onClick={() => run(() => adminAlumniPhotoOk(p.id, false))}>Hide picture</button>
+              ) : (
+                <button className="link" onClick={() => run(() => adminAlumniPhotoOk(p.id, true))}>Approve picture</button>
+              )}
+              <button className="link" onClick={() => confirm(`Delete ${p.name}'s picture?`) && run(() => adminRemoveAlumniPhoto(p.id))}>Delete picture</button>
+            </p>
+          )}
           {p.items.length > 0 && (
             <details>
               <summary className="hint">Remove one item</summary>

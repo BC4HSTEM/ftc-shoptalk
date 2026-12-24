@@ -5,6 +5,8 @@ import {
   alumniEditItem,
   alumniMe,
   alumniRemoveItem,
+  alumniRemovePhoto,
+  alumniUploadPhoto,
   alumniSaveProfile,
   alumniSignIn,
   alumniSignOut,
@@ -16,6 +18,7 @@ import {
 } from '../api';
 import { ITEM_KINDS, KIND_INFO, PIN_MAX, PIN_MIN, yearsText, type ItemKind } from '../../shared/alumni';
 import { navigate } from '../router';
+import { downscalePhoto } from '../media';
 
 const pinOk = (s: string) => new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`).test(s.trim());
 const toYear = (s: string) => (s.trim() ? Number(s) : null);
@@ -141,6 +144,8 @@ function Editor({ person, onChange }: { person: AlumniPerson; onChange: (p: Alum
       {person.status === 'hidden' && <p className="note">A mentor has hidden your entry from the team for now. Ask them if you're not sure why.</p>}
       {error && <p className="error">{error}</p>}
 
+      <PhotoForm person={person} run={run} />
+
       <ProfileForm person={person} save={(patch) => run(() => alumniSaveProfile(patch))} />
 
       {ITEM_KINDS.map((kind) => (
@@ -164,6 +169,33 @@ function Editor({ person, onChange }: { person: AlumniPerson; onChange: (p: Alum
         </button>
       </p>
     </>
+  );
+}
+
+/** Their picture: pick one (it's shrunk on the phone first), change it, or take it off. */
+function PhotoForm({ person, run }: { person: AlumniPerson; run: (a: () => Promise<{ person: AlumniPerson }>) => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    await run(async () => alumniUploadPhoto(await downscalePhoto(file, 800, 0.85)));
+    setBusy(false);
+  }
+  return (
+    <section className="alumni-photo-form">
+      <h2 className="label">Your picture</h2>
+      {person.photo ? <img className="alumni-photo" src={person.photo} alt="Your picture" /> : <p className="hint">No picture yet.</p>}
+      {person.photo && !person.photoOk && <p className="hint small">A mentor will look at this picture before the team sees it.</p>}
+      <label className="secondary file-button">
+        {busy ? 'Uploading…' : person.photo ? 'Change picture' : 'Add a picture'}
+        <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => void pick(e.target.files?.[0]).then(() => (e.target.value = ''))} />
+      </label>
+      {person.photo && (
+        <button className="link" onClick={() => confirm('Take your picture off?') && void run(alumniRemovePhoto)}>
+          Remove picture
+        </button>
+      )}
+    </section>
   );
 }
 

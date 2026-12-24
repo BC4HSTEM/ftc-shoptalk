@@ -356,3 +356,9 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .alumni-admin .status-pending { color: #ff8a3d; font-weight: 700; }
 .alumni-admin .status-hidden { color: #c96a2b; }
 .alumni-search { margin: 8px 0; }
+.alumni-photo { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; float: right; margin: 0 0 8px 12px; border: 2px solid #3ddc97; }
+.alumni-card::after { content: ''; display: block; clear: both; }
+.alumni-photo-form { margin: 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.alumni-photo-form h2 { width: 100%; }
+.alumni-photo-form .alumni-photo { float: none; margin: 0; }
+.file-button { display: inline-block; padding: 8px 14px; border-radius: 8px; border: 1px solid #2c3a57; cursor: pointer; }

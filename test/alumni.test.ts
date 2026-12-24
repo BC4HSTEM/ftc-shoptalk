@@ -51,14 +51,14 @@ afterAll(() => proxy?.dispose());
 
 function browser(ip: string) {
   const jar = new Map<string, string>();
-  return async (path: string, init: { method?: string; body?: unknown } = {}) => {
+  return async (path: string, init: { method?: string; body?: unknown; raw?: Uint8Array; type?: string } = {}) => {
     const cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await app.request(
       path,
       {
         method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        headers: { 'content-type': init.type ?? 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
+        body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       },
       env,
     );
@@ -68,7 +68,8 @@ function browser(ip: string) {
       if (v) jar.set(k, v);
       else jar.delete(k);
     }
-    return { status: res.status, body: (await res.json()) as Record<string, any> };
+    const type = res.headers.get('content-type') ?? '';
+    return { status: res.status, type, body: (type.includes('json') ? await res.json() : {}) as Record<string, any> };
   };
 }
 
@@ -151,6 +152,48 @@ describe('alumni routes', () => {
     expect((await student('/api/alumni/board')).body.people).toEqual([]);
     expect((await m(`/api/admin/alumni/${maya.id}`, { method: 'DELETE' })).status).toBe(200);
     expect((await a('/api/alumni/me')).body.person).toBeNull();
+  });
+
+  it('a picture can be added and changed, and the team sees it only after a mentor approves it', async () => {
+    const jpeg = (fill: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(60).fill(fill)]);
+    const put = (who: ReturnType<typeof browser>, bytes: Uint8Array, type = 'image/jpeg') => who('/api/alumni/me/photo', { method: 'PUT', raw: bytes, type });
+
+    const a = browser('10.2.0.60');
+    await a('/api/alumni/start', { body: { code: ALUMNI, name: 'Pia', pin: '864209' } });
+    expect((await put(a, new TextEncoder().encode('<svg onload=alert(1)>'), 'image/svg+xml')).status).toBe(415);
+    expect((await put(a, new TextEncoder().encode('not really a jpeg at all'))).status).toBe(415);
+    const first = await put(a, jpeg(1));
+    expect(first.status).toBe(200);
+    expect(first.body.person).toMatchObject({ photoOk: false, photo: expect.stringMatching(/^\/api\/alumni\/photo\/\d+\?v=/) });
+    const id = first.body.person.id;
+    const own = await a(first.body.person.photo);
+    expect(own.status).toBe(200);
+    expect(own.type).toBe('image/jpeg');
+
+    const m = browser('10.2.0.61');
+    await m('/api/join', { body: { code: JOIN } });
+    await m('/api/mentor', { body: { pin: PIN } });
+    const student = browser('10.2.0.62');
+    await student('/api/join', { body: { code: JOIN } });
+    expect((await browser('10.2.0.63')(`/api/alumni/photo/${id}`)).status).toBe(401);
+
+    await m(`/api/admin/alumni/${id}`, { method: 'PATCH', body: { status: 'shown' } });
+    expect((await student('/api/alumni/board')).body.people.find((p: any) => p.id === id).photo).toBeNull();
+    expect((await student(`/api/alumni/photo/${id}`)).status).toBe(404);
+    expect((await m(`/api/alumni/photo/${id}`)).status).toBe(200);
+
+    await m(`/api/admin/alumni/${id}/photo`, { method: 'PATCH', body: { ok: true } });
+    const seen = (await student('/api/alumni/board')).body.people.find((p: any) => p.id === id).photo;
+    expect((await student(seen)).status).toBe(200);
+
+    // Changing it makes a new URL and sends it back to the mentor.
+    const second = await put(a, jpeg(2));
+    expect(second.body.person.photo).not.toBe(first.body.person.photo);
+    expect(second.body.person.photoOk).toBe(false);
+    expect((await student(`/api/alumni/photo/${id}`)).status).toBe(404);
+
+    expect((await a('/api/alumni/me/photo', { method: 'DELETE' })).body.person.photo).toBeNull();
+    expect((await a(`/api/alumni/photo/${id}`)).status).toBe(404);
   });
 
   it('locks an IP out after too many wrong alumni codes', async () => {
