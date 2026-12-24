@@ -58,7 +58,7 @@ function browser(ip: string) {
       {
         method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
         headers: { 'content-type': init.type ?? 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
-        body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+        body: init.raw ? (init.raw as unknown as BodyInit) : init.body === undefined ? undefined : JSON.stringify(init.body),
       },
       env,
     );
