@@ -21,6 +21,9 @@ import { GameAsk } from './screens/GameAsk';
 import { Quests } from './screens/Quests';
 import { QuestNew } from './screens/QuestNew';
 import { QuestDetail } from './screens/QuestDetail';
+import { Alumni } from './screens/Alumni';
+import { AlumniBoard } from './screens/AlumniBoard';
+import { AdminAlumni } from './screens/AdminAlumni';
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -41,9 +44,11 @@ export function App() {
 
   if (error) return <main className="center">Could not load team config: {error}</main>;
   if (!config || !me) return <main className="center">Loading…</main>;
+  const [first, rawSecond, third] = path;
+  // Alumni don't join the team: /alumni has its own sign-in (docs/alumni.md). The board also opens for a team phone.
+  if (first === 'alumni') return rawSecond === 'board' ? <AlumniBoard teamPhone={me.joined} /> : <Alumni config={config} />;
   if (!me.joined) return <Join config={config} onJoined={() => void refreshMe()} />;
 
-  const [first, rawSecond, third] = path;
   // An old robot id (a robot's alias, e.g. "mentors" on a printed QR label) opens the robot it now means.
   const second = rawSecond && first !== 'admin' && first !== 'game' && first !== 'quests' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
@@ -70,6 +75,7 @@ export function App() {
     if (second === 'qr') return <AdminQr config={config} />;
     if (second === 'roster') return <AdminRoster onLocked={() => void refreshMe()} />;
     if (second === 'listen') return <Listen />;
+    if (second === 'alumni') return <AdminAlumni />;
   }
   return <Home config={config} me={me} />;
 }

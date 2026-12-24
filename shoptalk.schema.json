@@ -474,6 +474,11 @@
                     "default": "MENTOR_PIN",
                     "type": "string",
                     "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "alumniCodeSecret": {
+                    "default": "ALUMNI_CODE",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
                   }
                 },
                 "required": [

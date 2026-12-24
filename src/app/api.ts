@@ -3,6 +3,7 @@ import type { Role, RosterPerson } from '../shared/roster';
 import type { Area } from '../shared/access';
 import type { Overlap, QuestKind, QuestRole, QuestStatus, TaskStatus } from '../shared/quest';
 import type { QuestEvent } from '../shared/questEvents';
+import type { AlumniPerson as AP, AlumniStatus as AS, ItemInput as II } from '../shared/alumni';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
@@ -203,3 +204,25 @@ export const claimTask = (id: number, taskId: number) => api<{ branch: string; b
 export const releaseTask = (id: number, taskId: number) => api(`/api/quests/${id}/tasks/${taskId}/claim`, { method: 'DELETE' });
 export const reviewQuest = (id: number, decision: 'approve' | 'decline', note?: string) => api(`/api/admin/quests/${id}/review`, { body: { decision, note } });
 export const setQuestStatus = (id: number, status: 'open' | 'done' | 'archived') => api(`/api/admin/quests/${id}`, { method: 'PATCH', body: { status } });
+
+// ---------------------------------------------------------------- alumni (docs/alumni.md)
+
+export type { AlumniItem, AlumniPerson, AlumniStatus, ItemInput } from '../shared/alumni';
+type PersonReply = { person: AP };
+
+export const alumniMe = () => api<{ codeSet: boolean; person: AP | null }>('/api/alumni/me');
+export const alumniStart = (b: { code: string; name: string; gradYear: number | null; pin: string }) => api<PersonReply>('/api/alumni/start', { body: b });
+export const alumniSignIn = (name: string, pin: string) => api<PersonReply>('/api/alumni/signin', { body: { name, pin } });
+export const alumniSignOut = () => api('/api/alumni/signout', { method: 'POST' });
+export const alumniSaveProfile = (patch: Partial<Pick<AP, 'name' | 'gradYear' | 'teamYears' | 'teamRoles' | 'message'>>) =>
+  api<PersonReply>('/api/alumni/me', { method: 'PATCH', body: patch });
+export const alumniAddItem = (item: II) => api<PersonReply>('/api/alumni/me/items', { body: item });
+export const alumniEditItem = (id: number, patch: Partial<Omit<II, 'kind'>>) => api<PersonReply>(`/api/alumni/me/items/${id}`, { method: 'PATCH', body: patch });
+export const alumniRemoveItem = (id: number) => api<PersonReply>(`/api/alumni/me/items/${id}`, { method: 'DELETE' });
+export const alumniChangePin = (current: string, next: string) => api('/api/alumni/me/pin', { body: { current, next } });
+export const alumniBoard = () => api<{ people: AP[]; meId: number | null }>('/api/alumni/board');
+export const adminAlumni = () => api<{ people: AP[] }>('/api/admin/alumni').then((r) => r.people);
+export const adminSetAlumniStatus = (id: number, status: AS) => api(`/api/admin/alumni/${id}`, { method: 'PATCH', body: { status } });
+export const adminAlumniPin = (id: number) => api<{ pin: string }>(`/api/admin/alumni/${id}/pin`, { body: {} }).then((r) => r.pin);
+export const adminRemoveAlumniItem = (id: number) => api(`/api/admin/alumni/items/${id}`, { method: 'DELETE' });
+export const adminRemoveAlumni = (id: number) => api(`/api/admin/alumni/${id}`, { method: 'DELETE' });

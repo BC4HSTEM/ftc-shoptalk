@@ -336,3 +336,23 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
   position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: 0.75rem;
   font-size: 1.1rem; padding: 0.5rem 0.9rem;
 }
+
+/* ---------- alumni (docs/alumni.md) ---------- */
+.alumni-form { display: grid; gap: 10px; margin: 16px 0; }
+.alumni-form label { display: grid; gap: 4px; }
+.alumni-form input, .alumni-form textarea, .alumni-item-form input, .alumni-item-form textarea, .alumni-search { width: 100%; box-sizing: border-box; }
+.alumni-kind { margin: 18px 0; }
+.alumni-kind ul, .alumni-card ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.alumni-kind li .link { margin-left: 8px; }
+.alumni-item-form { display: grid; gap: 8px; padding: 10px; border: 1px solid #2c3a57; border-radius: 10px; margin: 6px 0; }
+.alumni-item-form .years { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.alumni-card { border: 1px solid #2c3a57; border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+.alumni-card h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.alumni-card h2 small { color: #c9d3e6; font-weight: 400; }
+.alumni-card blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid #3ddc97; color: #c9d3e6; font-style: italic; }
+.alumni-card section h3 { margin: 10px 0 0; }
+.alumni-card li p { margin: 2px 0 0; color: #c9d3e6; }
+.alumni-admin { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.alumni-admin .status-pending { color: #ff8a3d; font-weight: 700; }
+.alumni-admin .status-hidden { color: #c96a2b; }
+.alumni-search { margin: 8px 0; }
