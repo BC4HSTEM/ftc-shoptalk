@@ -26,9 +26,9 @@ import {
 export const ALUMNI_COOKIE = 'st_alumni';
 export const ALUMNI_SESSION_DAYS = 60;
 
-type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who } };
+type AppEnv = { Bindings: { DB: D1Database; MEDIA?: R2Bucket }; Variables: { who: Who } };
 type C = Context<AppEnv>;
-type Status = 400 | 401 | 403 | 404 | 409 | 429 | 503;
+type Status = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 503;
 
 export interface AlumniDeps {
   /** The alumni code, from the Worker secret named in the config (undefined: not set up). */
@@ -62,26 +62,42 @@ type PersonRow = {
   message: string | null;
   status: AlumniStatus;
   updatedAt: string;
+  photoKey: string | null;
+  photoOk: number;
 };
-const PERSON_COLS = `id, name, grad_year AS gradYear, team_years AS teamYears, team_roles AS teamRoles, message, status, updated_at AS updatedAt`;
+const PERSON_COLS = `id, name, grad_year AS gradYear, team_years AS teamYears, team_roles AS teamRoles, message, status, updated_at AS updatedAt,
+  photo_key AS photoKey, photo_ok AS photoOk`;
+
+/** Pictures: JPEG, PNG or WebP, checked by their first bytes as well as the declared type. The app shrinks them first. */
+export const MAX_ALUMNI_PHOTO_BYTES = 3 * 1024 * 1024;
+const PHOTO_TYPES: Record<string, { ext: string; magic: (b: Uint8Array) => boolean }> = {
+  'image/jpeg': { ext: 'jpg', magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  'image/png': { ext: 'png', magic: (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  'image/webp': { ext: 'webp', magic: (b) => String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP' },
+};
+/** Who is looking: the team board sees only pictures a mentor approved; the person and mentors see theirs either way. */
+type Viewer = 'board' | 'self' | 'mentor';
 const ITEM_COLS = `id, alumni_id AS alumniId, kind, title, place, start_year AS startYear, end_year AS endYear, detail, url`;
 
 /** People with their items, in one query each. */
-async function withItems(db: D1Database, people: PersonRow[]): Promise<AlumniPerson[]> {
+async function withItems(db: D1Database, people: PersonRow[], viewer: Viewer = 'self'): Promise<AlumniPerson[]> {
   if (!people.length) return [];
   const ids = people.map((p) => p.id);
   const { results } = await db
     .prepare(`SELECT ${ITEM_COLS} FROM alumni_items WHERE alumni_id IN (${ids.map(() => '?').join(',')})`)
     .bind(...ids)
     .all<AlumniItem & { alumniId: number }>();
-  return people.map((p) => ({
+  return people.map(({ photoKey, photoOk, ...p }) => ({
     ...p,
+    // The key's random part makes a new URL for each new picture, so browsers can cache it.
+    photo: photoKey && (photoOk || viewer !== 'board') ? `/api/alumni/photo/${p.id}?v=${photoKey.split('/').pop()}` : null,
+    photoOk: Boolean(photoKey && photoOk),
     items: sortItems(results.filter((i) => i.alumniId === p.id).map(({ alumniId: _, ...i }) => i)),
   }));
 }
-async function person(db: D1Database, id: number): Promise<AlumniPerson | null> {
+async function person(db: D1Database, id: number, viewer: Viewer = 'self'): Promise<AlumniPerson | null> {
   const row = await db.prepare(`SELECT ${PERSON_COLS} FROM alumni WHERE id = ?`).bind(id).first<PersonRow>();
-  return row ? (await withItems(db, [row]))[0] : null;
+  return row ? (await withItems(db, [row], viewer))[0] : null;
 }
 const touch = (db: D1Database, id: number) => db.prepare('UPDATE alumni SET updated_at = ? WHERE id = ?').bind(now(), id).run();
 const isUniqueError = (e: unknown) => /UNIQUE/i.test(String(e));
@@ -119,6 +135,14 @@ async function signedIn(c: C): Promise<{ id: number; hash: string } | null> {
     return null;
   }
   return { id: row.id, hash };
+}
+
+/** Deletes someone's picture from storage and their entry. */
+async function removePhoto(c: C, id: number) {
+  const row = await c.env.DB.prepare('SELECT photo_key AS key FROM alumni WHERE id = ?').bind(id).first<{ key: string | null }>();
+  if (!row?.key) return;
+  await c.env.MEDIA?.delete(row.key);
+  await c.env.DB.prepare('UPDATE alumni SET photo_key = NULL, photo_type = NULL, photo_ok = 0, updated_at = ? WHERE id = ?').bind(now(), id).run();
 }
 
 export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
@@ -270,13 +294,63 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     return c.json({ ok: true });
   });
 
+  /** A new or changed picture. It waits for a mentor before the team sees it. */
+  app.put('/api/alumni/me/photo', async (c) => {
+    const me = await signedIn(c);
+    if (!me) return fail(c, 401, 'Sign in with your name and PIN first.');
+    if (!c.env.MEDIA) return fail(c, 503, 'Picture storage isn’t set up on this ShopTalk.');
+    const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const kind = PHOTO_TYPES[type];
+    if (!kind) return fail(c, 415, 'Send a JPEG, PNG or WebP picture.');
+    if (Number(c.req.header('content-length') ?? 0) > MAX_ALUMNI_PHOTO_BYTES) return fail(c, 413, 'That picture is too large (max 3 MB).');
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.byteLength > MAX_ALUMNI_PHOTO_BYTES) return fail(c, 413, 'That picture is too large (max 3 MB).');
+    if (bytes.byteLength < 12 || !kind.magic(bytes)) return fail(c, 415, 'That file isn’t a picture ShopTalk can show.');
+
+    const old = await c.env.DB.prepare('SELECT photo_key AS key FROM alumni WHERE id = ?').bind(me.id).first<{ key: string | null }>();
+    const key = `alumni/${me.id}/${newToken().slice(0, 16)}.${kind.ext}`;
+    await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: type } });
+    await c.env.DB.prepare('UPDATE alumni SET photo_key = ?, photo_type = ?, photo_ok = 0, updated_at = ? WHERE id = ?').bind(key, type, now(), me.id).run();
+    if (old?.key) await c.env.MEDIA.delete(old.key);
+    return c.json({ ok: true, person: await person(c.env.DB, me.id) });
+  });
+
+  app.delete('/api/alumni/me/photo', async (c) => {
+    const me = await signedIn(c);
+    if (!me) return fail(c, 401, 'Sign in with your name and PIN first.');
+    await removePhoto(c, me.id);
+    return c.json({ ok: true, person: await person(c.env.DB, me.id) });
+  });
+
+  /** A picture: for its owner, a mentor, or (once a mentor approved it and the entry is shown) the team and alumni. */
+  app.get('/api/alumni/photo/:id', async (c) => {
+    const id = Number(c.req.param('id'));
+    const row = await c.env.DB.prepare('SELECT photo_key AS key, photo_type AS type, photo_ok AS ok, status FROM alumni WHERE id = ?')
+      .bind(id)
+      .first<{ key: string | null; type: string | null; ok: number; status: AlumniStatus }>();
+    if (!row?.key || !c.env.MEDIA) return fail(c, 404, 'No picture.');
+    const me = await signedIn(c);
+    const team = me ? null : await deps.teamWho(c);
+    const allowed = me?.id === id || team?.role === 'mentor' || (Boolean(me || team) && row.ok === 1 && row.status === 'shown');
+    if (!allowed) return fail(c, me || team ? 404 : 401, me || team ? 'No picture.' : 'Sign in to see alumni pictures.');
+    const obj = await c.env.MEDIA.get(row.key);
+    if (!obj) return fail(c, 404, 'No picture.');
+    return new Response(obj.body, {
+      headers: {
+        'content-type': row.type ?? 'image/jpeg',
+        'cache-control': 'private, max-age=86400',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  });
+
   /** The alumni board: entries a mentor has let through, for a joined team phone or a signed-in alumnus. */
   app.get('/api/alumni/board', async (c) => {
     const me = await signedIn(c);
     const team = me ? null : await deps.teamWho(c);
     if (!me && !team) return fail(c, 401, 'Join the team on this phone, or sign in as an alumnus, to see the alumni.');
     const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM alumni WHERE status = 'shown' ORDER BY grad_year DESC, name COLLATE NOCASE`).all<PersonRow>();
-    return c.json({ ok: true, people: await withItems(c.env.DB, results), meId: me?.id ?? null });
+    return c.json({ ok: true, people: await withItems(c.env.DB, results, 'board'), meId: me?.id ?? null });
   });
 
   // ------------------------------------------------------------ mentors
@@ -285,7 +359,7 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     const { results } = await c.env.DB.prepare(
       `SELECT ${PERSON_COLS} FROM alumni ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'shown' THEN 1 ELSE 2 END, grad_year DESC, name COLLATE NOCASE`,
     ).all<PersonRow>();
-    return c.json({ ok: true, people: await withItems(c.env.DB, results) });
+    return c.json({ ok: true, people: await withItems(c.env.DB, results, 'mentor') });
   });
 
   /** Show (approve), hide, or put back to pending. */
@@ -309,6 +383,20 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     return c.json({ ok: true, pin });
   });
 
+  /** Approve a picture for the team ({ ok: true }), or take the approval back ({ ok: false }). */
+  app.patch('/api/admin/alumni/:id/photo', async (c) => {
+    const raw = (await body(c)) as { ok?: unknown } | null;
+    if (typeof raw?.ok !== 'boolean') return fail(c, 400, 'Send { ok: true } or { ok: false }.');
+    const r = await c.env.DB.prepare('UPDATE alumni SET photo_ok = ? WHERE id = ? AND photo_key IS NOT NULL').bind(raw.ok ? 1 : 0, Number(c.req.param('id'))).run();
+    if (!r.meta.changes) return fail(c, 404, 'No such picture.');
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/admin/alumni/:id/photo', async (c) => {
+    await removePhoto(c, Number(c.req.param('id')));
+    return c.json({ ok: true });
+  });
+
   /** Removes an item someone shouldn't have posted. */
   app.delete('/api/admin/alumni/items/:id', async (c) => {
     const r = await c.env.DB.prepare('DELETE FROM alumni_items WHERE id = ?').bind(Number(c.req.param('id'))).run();
@@ -319,6 +407,7 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
   /** Removes an entry entirely (spam, or someone who asks to be taken off). */
   app.delete('/api/admin/alumni/:id', async (c) => {
     const id = Number(c.req.param('id'));
+    await removePhoto(c, id);
     const results = await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM alumni_sessions WHERE alumni_id = ?').bind(id),
       c.env.DB.prepare('DELETE FROM alumni_items WHERE alumni_id = ?').bind(id),

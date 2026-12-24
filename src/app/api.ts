@@ -226,3 +226,18 @@ export const adminSetAlumniStatus = (id: number, status: AS) => api(`/api/admin/
 export const adminAlumniPin = (id: number) => api<{ pin: string }>(`/api/admin/alumni/${id}/pin`, { body: {} }).then((r) => r.pin);
 export const adminRemoveAlumniItem = (id: number) => api(`/api/admin/alumni/items/${id}`, { method: 'DELETE' });
 export const adminRemoveAlumni = (id: number) => api(`/api/admin/alumni/${id}`, { method: 'DELETE' });
+/** Uploads a picture (already shrunk on the phone) as the signed-in alumnus's own. */
+export async function alumniUploadPhoto(photo: Blob): Promise<PersonReply> {
+  let r: Response;
+  try {
+    r = await fetch('/api/alumni/me/photo', { method: 'PUT', headers: { 'content-type': photo.type || 'image/jpeg' }, body: photo });
+  } catch {
+    throw { status: 0, message: 'No connection. Try again when you have signal.' } satisfies ApiError;
+  }
+  const body = (await r.json().catch(() => ({}))) as PersonReply & { error?: string };
+  if (!r.ok) throw { status: r.status, message: body.error ?? `HTTP ${r.status}` } satisfies ApiError;
+  return body;
+}
+export const alumniRemovePhoto = () => api<PersonReply>('/api/alumni/me/photo', { method: 'DELETE' });
+export const adminAlumniPhotoOk = (id: number, ok: boolean) => api(`/api/admin/alumni/${id}/photo`, { method: 'PATCH', body: { ok } });
+export const adminRemoveAlumniPhoto = (id: number) => api(`/api/admin/alumni/${id}/photo`, { method: 'DELETE' });

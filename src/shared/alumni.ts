@@ -108,6 +108,10 @@ export interface AlumniPerson extends Profile {
   status: AlumniStatus;
   items: AlumniItem[];
   updatedAt: string;
+  /** URL of their picture, or null (none, or not yet approved when the team is looking). */
+  photo: string | null;
+  /** Whether a mentor has approved the current picture for the team. */
+  photoOk: boolean;
 }
 
 /** "2019–2023", "2021–now", "2020", or "" for an item's years. */

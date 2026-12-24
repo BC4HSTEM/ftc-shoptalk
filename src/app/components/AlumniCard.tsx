@@ -4,6 +4,7 @@ import { ITEM_KINDS, KIND_INFO, yearsText, type AlumniPerson } from '../../share
 export function AlumniCard({ p, children }: { p: AlumniPerson; children?: React.ReactNode }) {
   return (
     <article className="alumni-card">
+      {p.photo && <img className="alumni-photo" src={p.photo} alt={`${p.name}`} loading="lazy" />}
       <h2>
         {p.name}
         {p.gradYear && <small> · class of {p.gradYear}</small>}
