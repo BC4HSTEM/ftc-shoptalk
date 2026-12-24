@@ -1,0 +1,162 @@
+/**
+ * Alumni: the field rules (src/shared/alumni.ts), then the routes against a local in-memory D1 with all migrations.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getPlatformProxy } from 'wrangler';
+import { app, type Env } from '../src/worker/index';
+import { ItemSchema, PinSchema, sortItems, StartSchema, yearsText, type AlumniItem } from '../src/shared/alumni';
+
+describe('alumni rules', () => {
+  it('PINs are 6 to 12 digits they choose', () => {
+    expect(PinSchema.safeParse('123456').success).toBe(true);
+    expect(PinSchema.safeParse('123456789012').success).toBe(true);
+    expect(PinSchema.safeParse('12345').success).toBe(false);
+    expect(PinSchema.safeParse('12345a').success).toBe(false);
+  });
+  it('takes several of each kind, with https links only and years in order', () => {
+    expect(ItemSchema.safeParse({ kind: 'school', title: 'Mechanical engineering', place: 'WVU', startYear: 2023, endYear: 2027 }).success).toBe(true);
+    expect(ItemSchema.safeParse({ kind: 'work', title: 'Intern', url: 'javascript:alert(1)' }).success).toBe(false);
+    expect(ItemSchema.safeParse({ kind: 'work', title: 'Intern', url: 'https://example.com/me' }).success).toBe(true);
+    expect(ItemSchema.safeParse({ kind: 'hobby', title: 'Climbing', startYear: 2025, endYear: 2024 }).success).toBe(false);
+    expect(ItemSchema.safeParse({ kind: 'pets', title: 'Dog' }).success).toBe(false);
+    expect(StartSchema.safeParse({ code: 'x', name: 'A', pin: '123456' }).success).toBe(false);
+  });
+  it('writes years plainly and lists current things first', () => {
+    expect(yearsText({ startYear: 2021, endYear: 2025 })).toBe('2021–2025');
+    expect(yearsText({ startYear: 2024, endYear: null })).toBe('2024–now');
+    expect(yearsText({ startYear: null, endYear: null })).toBe('');
+    const item = (id: number, kind: AlumniItem['kind'], startYear: number | null, endYear: number | null): AlumniItem => ({ id, kind, title: `t${id}`, place: null, startYear, endYear, detail: null, url: null });
+    expect(sortItems([item(1, 'hobby', null, null), item(2, 'school', 2019, 2023), item(3, 'school', 2023, null)]).map((i) => i.id)).toEqual([3, 2, 1]);
+  });
+});
+
+// ---------------------------------------------------------------- the routes
+
+const JOIN = 'Carrot-Hive-42';
+const PIN = '7319';
+const ALUMNI = 'Garrett-Grads-26';
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let env: Env;
+
+beforeAll(async () => {
+  proxy = await getPlatformProxy<Env>({ persist: false, remoteBindings: false });
+  env = { ...proxy.env, JOIN_CODE: JOIN, MENTOR_PIN: PIN, ALUMNI_CODE: ALUMNI, INGEST_TOKEN: 'x'.repeat(32) };
+  for (const f of readdirSync('migrations').sort()) {
+    const sql = readFileSync(`migrations/${f}`, 'utf8').replace(/--.*$/gm, '');
+    await env.DB.batch(sql.split(';').map((s) => s.trim()).filter(Boolean).map((s) => env.DB.prepare(s)));
+  }
+}, 30_000);
+afterAll(() => proxy?.dispose());
+
+function browser(ip: string) {
+  const jar = new Map<string, string>();
+  return async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await app.request(
+      path,
+      {
+        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      },
+      env,
+    );
+    for (const set of res.headers.getSetCookie()) {
+      const [pair] = set.split(';');
+      const [k, v] = pair.split('=');
+      if (v) jar.set(k, v);
+      else jar.delete(k);
+    }
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+}
+
+describe('alumni routes', () => {
+  it('an alumnus adds themselves with the code, lists several of each, and comes back with their own PIN', async () => {
+    const a = browser('10.2.0.1');
+    expect((await a('/api/alumni/me')).body).toEqual({ ok: true, codeSet: true, person: null });
+    expect((await a('/api/alumni/start', { body: { code: 'nope', name: 'Maya R', pin: '246810' } })).status).toBe(401);
+    expect((await a('/api/alumni/start', { body: { code: ALUMNI, name: 'Maya R', pin: '123' } })).status).toBe(400);
+    const made = await a('/api/alumni/start', { body: { code: ALUMNI.toLowerCase(), name: 'Maya R', gradYear: 2022, pin: '246810' } });
+    expect(made.status).toBe(201);
+    expect(made.body.person).toMatchObject({ name: 'Maya R', gradYear: 2022, status: 'pending', items: [] });
+
+    // Not a team sign-in: the team's pages stay shut.
+    expect((await a('/api/roster')).status).toBe(401);
+
+    await a('/api/alumni/me', { method: 'PATCH', body: { teamYears: '2018-2022', teamRoles: 'Drive coach, CAD', message: 'Keep a notebook!' } });
+    for (const item of [
+      { kind: 'school', title: 'Mechanical engineering', place: 'WVU', startYear: 2022, endYear: 2026 },
+      { kind: 'school', title: 'Robotics MS', place: 'CMU', startYear: 2026 },
+      { kind: 'work', title: 'Co-op', place: 'NASA IV&V', startYear: 2024, endYear: 2024 },
+      { kind: 'hobby', title: 'Rock climbing' },
+      { kind: 'hobby', title: 'FTC volunteer', url: 'https://example.org' },
+    ]) {
+      expect((await a('/api/alumni/me/items', { body: item })).status).toBe(201);
+    }
+    const mine = (await a('/api/alumni/me')).body.person;
+    expect(mine.items.map((i: any) => `${i.kind}:${i.place ?? i.title}`)).toEqual(['school:CMU', 'school:WVU', 'work:NASA IV&V', 'hobby:Rock climbing', 'hobby:FTC volunteer']);
+    const climb = mine.items.find((i: any) => i.title === 'Rock climbing');
+    expect((await a(`/api/alumni/me/items/${climb.id}`, { method: 'PATCH', body: { place: 'Coopers Rock' } })).body.person.items.find((i: any) => i.id === climb.id).place).toBe('Coopers Rock');
+    expect((await a(`/api/alumni/me/items/${climb.id}`, { method: 'PATCH', body: { startYear: 2030, endYear: 2029 } })).status).toBe(400);
+
+    // Another browser can't touch Maya's items.
+    const other = browser('10.2.0.2');
+    await other('/api/alumni/start', { body: { code: ALUMNI, name: 'Leo', pin: '135791' } });
+    expect((await other(`/api/alumni/me/items/${climb.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await other('/api/alumni/start', { body: { code: ALUMNI, name: 'maya r', pin: '111111' } })).status).toBe(409);
+
+    // Sign out, back in with the PIN they chose, then change it.
+    await a('/api/alumni/signout', { method: 'POST' });
+    expect((await a('/api/alumni/me')).body.person).toBeNull();
+    expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: '000000' } })).status).toBe(401);
+    expect((await a('/api/alumni/signin', { body: { name: 'Nobody', pin: '246810' } })).body.error).toBe('That name and PIN don’t match.');
+    expect((await a('/api/alumni/signin', { body: { name: 'maya r', pin: '246810' } })).status).toBe(200);
+    expect((await a('/api/alumni/me/pin', { body: { current: '000000', next: '97531864' } })).status).toBe(401);
+    expect((await a('/api/alumni/me/pin', { body: { current: '246810', next: '97531864' } })).status).toBe(200);
+    await a('/api/alumni/signout', { method: 'POST' });
+    expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: '97531864' } })).status).toBe(200);
+  });
+
+  it('the team sees an alumnus only after a mentor shows them; mentors can reset a PIN and remove things', async () => {
+    const m = browser('10.2.0.9');
+    await m('/api/join', { body: { code: JOIN } });
+    const student = browser('10.2.0.10');
+    expect((await student('/api/alumni/board')).status).toBe(401);
+    await student('/api/join', { body: { code: JOIN } });
+    expect((await student('/api/alumni/board')).body.people).toEqual([]);
+    expect((await student('/api/admin/alumni')).status).toBe(403);
+
+    await m('/api/mentor', { body: { pin: PIN } });
+    const all = (await m('/api/admin/alumni')).body.people;
+    const maya = all.find((p: any) => p.name === 'Maya R');
+    expect(maya.status).toBe('pending');
+    await m(`/api/admin/alumni/${maya.id}`, { method: 'PATCH', body: { status: 'shown' } });
+    const board = (await student('/api/alumni/board')).body.people;
+    expect(board.map((p: any) => p.name)).toEqual(['Maya R']);
+    expect(board[0].items).toHaveLength(5);
+
+    // A forgotten PIN: the mentor reads a new one once, and Maya's browsers sign out.
+    const reset = (await m(`/api/admin/alumni/${maya.id}/pin`, { body: {} })).body.pin;
+    expect(reset).toMatch(/^\d{6}$/);
+    const a = browser('10.2.0.11');
+    expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: '97531864' } })).status).toBe(401);
+    expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: reset } })).status).toBe(200);
+    expect((await a('/api/alumni/board')).body.meId).toBe(maya.id);
+
+    const item = board[0].items[0];
+    expect((await m(`/api/admin/alumni/items/${item.id}`, { method: 'DELETE' })).status).toBe(200);
+    await m(`/api/admin/alumni/${maya.id}`, { method: 'PATCH', body: { status: 'hidden' } });
+    expect((await student('/api/alumni/board')).body.people).toEqual([]);
+    expect((await m(`/api/admin/alumni/${maya.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await a('/api/alumni/me')).body.person).toBeNull();
+  });
+
+  it('locks an IP out after too many wrong alumni codes', async () => {
+    const x = browser('10.2.0.50');
+    let last = 0;
+    for (let i = 0; i < 11; i++) last = (await x('/api/alumni/start', { body: { code: `guess${i}`, name: 'Zed', pin: '123456' } })).status;
+    expect(last).toBe(429);
+  });
+});

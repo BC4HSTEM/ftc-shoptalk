@@ -20,7 +20,8 @@ export const ATTEMPT_LIMIT = 10;
 export const PIN_DIGITS = 6;
 export const ATTEMPT_WINDOW_SECONDS = 10 * 60;
 
-export type AttemptKind = 'join' | 'pin';
+/** Wrong tries are counted per kind: the join code, PINs typed on a joined phone, the alumni code, alumni PINs. */
+export type AttemptKind = 'join' | 'pin' | 'alumni-code' | 'alumni-pin';
 
 export interface SessionRow {
   expiresAt: string;

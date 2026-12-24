@@ -20,6 +20,7 @@ import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../sha
 import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
 import { registerQuestRoutes } from './quest';
+import { registerAlumniRoutes } from './alumni';
 import { questGithub } from './questEvents';
 import { GithubEventSchema, SideQuestAskSchema } from '../shared/questEvents';
 
@@ -224,7 +225,8 @@ async function sameToken(a: string, b: string) {
 const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/ingest/github', '/api/ingest/side-quest', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
-  if (OPEN.has(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
+  // /api/alumni/* checks its own sign-in (src/worker/alumni.ts): alumni don't join the team.
+  if (OPEN.has(c.req.path) || c.req.path.startsWith('/api/public/') || c.req.path.startsWith('/api/alumni/')) return next();
   const who = await whoIs(store(c), token(c));
   if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
   c.set('who', who);
@@ -238,6 +240,14 @@ app.use('/api/*', async (c, next) => {
 
 // ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
 registerQuestRoutes(app, config.robots, config.quest.branchRoot);
+
+// Alumni (docs/alumni.md): /api/alumni/* passes the middleware above; /api/admin/alumni/* is mentors only.
+registerAlumniRoutes(app, {
+  code: (c) => secret(c, joinCodePlugin?.alumniCodeSecret),
+  teamWho: (c) => whoIs(store(c), token(c)),
+  store,
+  ip,
+});
 
 app.post('/api/signout', async (c) => {
   await signOut(store(c), token(c));
