@@ -10,13 +10,14 @@ import { navigate } from '../router';
 export function AlumniBoard({ config, teamPhone }: { config: PublicConfig; teamPhone: boolean }) {
   const [people, setPeople] = useState<AlumniPerson[] | null>(null);
   const [meId, setMeId] = useState<number | null>(null);
+  const [mine, setMine] = useState<AlumniPerson | null>(null);
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
 
   useEffect(() => {
     alumniBoard().then(
-      (r) => (setPeople(r.people), setMeId(r.meId)),
+      (r) => (setPeople(r.people), setMeId(r.meId), setMine(r.mine ?? null)),
       (e) => (e?.status === 401 ? setLocked(true) : setError(errorText(e))),
     );
   }, []);
@@ -41,10 +42,23 @@ export function AlumniBoard({ config, teamPhone }: { config: PublicConfig; teamP
         <button onClick={() => navigate('/alumni/me')}>{meId !== null ? 'Edit my entry' : 'Add or update my entry'}</button>
       </div>
 
+      {mine && mine.status !== 'shown' && (
+        <div className="alumni-mine">
+          <p className="status-pending">
+            {mine.status === 'pending'
+              ? 'Your entry is saved. Only you can see it here until a mentor shows it to the team.'
+              : 'A mentor has hidden your entry from the team for now. Only you can see it here.'}
+          </p>
+          <AlumniCard p={mine} />
+        </div>
+      )}
+      {mine && mine.status === 'shown' && mine.photo && !mine.photoOk && (
+        <p className="hint">Your new picture shows to the team once a mentor approves it.</p>
+      )}
       {locked && <p className="note">The alumni list is for the team. Sign in as an alumnus with the button above, or join the team on this phone, to see it.</p>}
       {error && <p className="error">{error}</p>}
       {people && people.length > 3 && <input className="alumni-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: a school, a job, a name" />}
-      {people && !people.length && <p className="hint">No alumni entries yet.</p>}
+      {people && !people.length && <p className="hint">No alumni {mine ? 'are shown to the team' : 'entries'} yet.</p>}
       {shown.map((p) => (
         <AlumniCard key={p.id} p={p} />
       ))}

@@ -2,7 +2,7 @@
  * Alumni: the field rules (src/shared/alumni.ts), then the routes against a local in-memory D1 with all migrations.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
 import { ItemSchema, PinSchema, sortItems, StartSchema, yearsText, type AlumniItem } from '../src/shared/alumni';
@@ -151,7 +151,7 @@ describe('alumni routes', () => {
     const a = browser('10.2.0.11');
     expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: '97531864' } })).status).toBe(401);
     expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: reset } })).status).toBe(200);
-    expect((await a('/api/alumni/board')).body.meId).toBe(maya.id);
+    expect((await a('/api/alumni/board')).body).toMatchObject({ meId: maya.id, mine: { id: maya.id, status: 'shown' } });
 
     const item = board[0].items[0];
     expect((await m(`/api/admin/alumni/items/${item.id}`, { method: 'DELETE' })).status).toBe(200);
@@ -171,6 +171,10 @@ describe('alumni routes', () => {
     expect((await put(a, new TextEncoder().encode('not really a jpeg at all'))).status).toBe(415);
     const first = await put(a, jpeg(1));
     expect(first.status).toBe(200);
+    // Before a mentor shows it, Pia's own entry comes back with the board, for her alone.
+    const own0 = (await a('/api/alumni/board')).body;
+    expect(own0.people.some((p: any) => p.name === 'Pia')).toBe(false);
+    expect(own0.mine).toMatchObject({ name: 'Pia', status: 'pending', photoOk: false, photo: expect.any(String) });
     expect(first.body.person).toMatchObject({ photoOk: false, photo: expect.stringMatching(/^\/api\/alumni\/photo\/\d+\?v=/) });
     const id = first.body.person.id;
     const own = await a(first.body.person.photo);
@@ -201,6 +205,40 @@ describe('alumni routes', () => {
 
     expect((await a('/api/alumni/me/photo', { method: 'DELETE' })).body.person.photo).toBeNull();
     expect((await a(`/api/alumni/photo/${id}`)).status).toBe(404);
+  });
+
+  it('emails the team (through its Apps Script) when a new entry or picture waits for a mentor', async () => {
+    const calls: { url: string; body: any }[] = [];
+    const real = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init?: any) => {
+      const url = String(input?.url ?? input);
+      if (url.startsWith('https://script.example/')) {
+        calls.push({ url, body: JSON.parse(init.body) });
+        return new Response('{"ok":true}');
+      }
+      return real(input, init);
+    });
+    try {
+      const x = browser('10.2.0.70');
+      await x('/api/alumni/start', { body: { code: ALUMNI, name: 'Quiet', pin: '102938' } });
+      expect(calls).toEqual([]); // off until both secrets are set
+
+      env.ALUMNI_NOTIFY_URL = 'https://script.example/exec';
+      env.ALUMNI_NOTIFY_TOKEN = 't'.repeat(32);
+      const y = browser('10.2.0.71');
+      await y('/api/alumni/start', { body: { code: ALUMNI, name: 'Ravi', pin: '564738' } });
+      await y('/api/alumni/me/photo', { method: 'PUT', raw: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(40).fill(3)]), type: 'image/jpeg' });
+      await y('/api/alumni/me', { method: 'PATCH', body: { message: 'Hi!' } }); // an edit needs no approval: no email
+      await new Promise((r) => setTimeout(r, 20));
+      expect(calls.map((c) => c.body)).toEqual([
+        { token: 't'.repeat(32), event: 'entry', name: 'Ravi', link: 'http://localhost/admin/alumni' },
+        { token: 't'.repeat(32), event: 'picture', name: 'Ravi', link: 'http://localhost/admin/alumni' },
+      ]);
+    } finally {
+      spy.mockRestore();
+      delete env.ALUMNI_NOTIFY_URL;
+      delete env.ALUMNI_NOTIFY_TOKEN;
+    }
   });
 
   it('locks an IP out after too many wrong alumni codes', async () => {
