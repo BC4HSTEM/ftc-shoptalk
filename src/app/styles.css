@@ -362,3 +362,5 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .alumni-photo-form h2 { width: 100%; }
 .alumni-photo-form .alumni-photo { float: none; margin: 0; }
 .file-button { display: inline-block; padding: 8px 14px; border-radius: 8px; border: 1px solid #2c3a57; cursor: pointer; }
+.alumni-way-in { border: 1px solid #3ddc97; border-radius: 12px; padding: 12px 14px; margin: 14px 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.alumni-way-in p { margin: 0; flex: 1 1 240px; }

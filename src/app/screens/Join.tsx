@@ -51,7 +51,7 @@ export function Join({ config, onJoined }: { config: PublicConfig; onJoined: () 
       {error && <p className="error">{error}</p>}
       <p className="note">Don't have the code? Ask a mentor. Please don't post it in public places.</p>
       <p className="note">
-        Were you on the team before? <button className="link" onClick={() => navigate('/alumni')}>Alumni, come in here</button>
+        Were you on the team before? <button className="link" onClick={() => navigate('/alumni/me')}>Alumni, come in here</button>
       </p>
     </main>
   );

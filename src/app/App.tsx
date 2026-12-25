@@ -45,8 +45,9 @@ export function App() {
   if (error) return <main className="center">Could not load team config: {error}</main>;
   if (!config || !me) return <main className="center">Loading…</main>;
   const [first, rawSecond, third] = path;
-  // Alumni don't join the team: /alumni has its own sign-in (docs/alumni.md). The board also opens for a team phone.
-  if (first === 'alumni') return rawSecond === 'board' ? <AlumniBoard teamPhone={me.joined} /> : <Alumni config={config} />;
+  // Alumni don't join the team (docs/alumni.md): /alumni lists them, /alumni/me is where an alumnus adds or edits their
+  // own entry with the alumni code or their PIN. /alumni/board is the old address of the list.
+  if (first === 'alumni') return rawSecond === 'me' ? <Alumni config={config} /> : <AlumniBoard config={config} teamPhone={me.joined} />;
   if (!me.joined) return <Join config={config} onJoined={() => void refreshMe()} />;
 
   // An old robot id (a robot's alias, e.g. "mentors" on a printed QR label) opens the robot it now means.

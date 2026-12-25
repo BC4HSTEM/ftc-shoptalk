@@ -24,7 +24,7 @@ const pinOk = (s: string) => new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`).test(s.t
 const toYear = (s: string) => (s.trim() ? Number(s) : null);
 
 /**
- * /alumni: former team members add themselves with the alumni code, choose their own PIN, and keep their entry up to
+ * /alumni/me: former team members add themselves with the alumni code, choose their own PIN, and keep their entry up to
  * date. Opens without joining the team.
  */
 export function Alumni({ config }: { config: PublicConfig }) {
@@ -39,6 +39,7 @@ export function Alumni({ config }: { config: PublicConfig }) {
   const setPerson = (person: AlumniPerson | null) => setState({ ...state, person });
   return (
     <main className="alumni">
+      <button className="link" onClick={() => navigate('/alumni')}>‹ All alumni</button>
       <p className="kicker">{config.team.name}</p>
       {state.person ? <Editor person={state.person} onChange={setPerson} /> : <Welcome codeSet={state.codeSet} onIn={setPerson} />}
     </main>
@@ -71,7 +72,7 @@ function Welcome({ codeSet, onIn }: { codeSet: boolean; onIn: (p: AlumniPerson) 
 
   return (
     <>
-      <h1>Alumni</h1>
+      <h1>Your alumni entry</h1>
       <p>Were you on the team? Tell today's students where robotics took you: schools, jobs, hobbies and more.</p>
       <div className="chips">
         <button type="button" className={`chip${mode === 'new' ? ' on' : ''}`} onClick={() => setMode('new')}>First time here</button>
@@ -162,7 +163,7 @@ function Editor({ person, onChange }: { person: AlumniPerson; onChange: (p: Alum
       <PinForm />
 
       <p className="note">
-        <button className="link" onClick={() => navigate('/alumni/board')}>See all the alumni</button>
+        <button className="link" onClick={() => navigate('/alumni')}>See all the alumni</button>
         {' · '}
         <button className="link" onClick={() => void alumniSignOut().then(() => onChange(null), (e) => setError(errorText(e)))}>
           Sign out
