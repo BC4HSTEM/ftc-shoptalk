@@ -16,7 +16,8 @@ import {
   type AlumniPerson,
   type PublicConfig,
 } from '../api';
-import { FTC_SEASONS, ITEM_KINDS, KIND_INFO, PIN_MAX, PIN_MIN, seasonLabel, yearsText, type ItemKind } from '../../shared/alumni';
+import { ITEM_KINDS, KIND_INFO, PIN_MAX, PIN_MIN, yearsText, type ItemKind } from '../../shared/alumni';
+import { SeasonsPicker } from '../components/SeasonsPicker';
 import { navigate } from '../router';
 import { downscalePhoto } from '../media';
 
@@ -208,7 +209,6 @@ function ProfileForm({ person, save }: { person: AlumniPerson; save: (p: Partial
   const [teamRoles, setTeamRoles] = useState(person.teamRoles ?? '');
   const [message, setMessage] = useState(person.message ?? '');
   const [saved, setSaved] = useState(false);
-  const [older, setOlder] = useState(false);
   const sameSeasons = seasons.length === (person.seasons ?? []).length && seasons.every((s) => person.seasons.includes(s));
   const dirty =
     name !== person.name ||
@@ -218,10 +218,6 @@ function ProfileForm({ person, save }: { person: AlumniPerson; save: (p: Partial
     teamRoles !== (person.teamRoles ?? '') ||
     message !== (person.message ?? '');
   const changed = <T,>(set: (v: T) => void) => (v: T) => (set(v), setSaved(false));
-  const toggle = (id: string) => changed(setSeasons)(seasons.includes(id) ? seasons.filter((s) => s !== id) : [...seasons, id]);
-  // The ten newest seasons show; older ones open on request (or already show when one of them is ticked).
-  const recent = FTC_SEASONS.slice(0, 10);
-  const showOlder = older || FTC_SEASONS.slice(10).some((s) => seasons.includes(s.id));
 
   return (
     <form
@@ -241,17 +237,7 @@ function ProfileForm({ person, save }: { person: AlumniPerson; save: (p: Partial
         Year you finished high school
         <input inputMode="numeric" value={grad} onChange={(e) => changed(setGrad)(e.target.value.replace(/\D/g, '').slice(0, 4))} />
       </label>
-      <fieldset className="alumni-seasons">
-        <legend>FTC seasons you were on the team</legend>
-        {(showOlder ? FTC_SEASONS : recent).map((s) => (
-          <label key={s.id}>
-            <input type="checkbox" checked={seasons.includes(s.id)} onChange={() => toggle(s.id)} /> {seasonLabel(s.id)}
-          </label>
-        ))}
-        {!showOlder && (
-          <button type="button" className="link" onClick={() => setOlder(true)}>Earlier seasons</button>
-        )}
-      </fieldset>
+      <SeasonsPicker value={seasons} onChange={changed(setSeasons)} />
       <label>
         Years in FIRST LEGO League <span className="hint">(if you did FLL)</span>
         <input value={fllYears} onChange={(e) => changed(setFllYears)(e.target.value)} maxLength={40} placeholder="e.g. 2014-2017" />

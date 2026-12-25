@@ -75,7 +75,7 @@ const PERSON_COLS = `id, name, grad_year AS gradYear, team_years AS teamYears, f
 
 /** Pictures: JPEG, PNG or WebP, checked by their first bytes as well as the declared type. The app shrinks them first. */
 export const MAX_ALUMNI_PHOTO_BYTES = 3 * 1024 * 1024;
-const PHOTO_TYPES: Record<string, { ext: string; magic: (b: Uint8Array) => boolean }> = {
+export const PHOTO_TYPES: Record<string, { ext: string; magic: (b: Uint8Array) => boolean }> = {
   'image/jpeg': { ext: 'jpg', magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   'image/png': { ext: 'png', magic: (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
   'image/webp': { ext: 'webp', magic: (b) => String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP' },
@@ -143,7 +143,7 @@ async function signedIn(c: C): Promise<{ id: number; hash: string } | null> {
   return { id: row.id, hash };
 }
 
-const parseSeasons = (s: string): string[] => {
+export const parseSeasons = (s: string): string[] => {
   try {
     const v = JSON.parse(s);
     return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];

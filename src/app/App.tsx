@@ -24,6 +24,9 @@ import { QuestDetail } from './screens/QuestDetail';
 import { Alumni } from './screens/Alumni';
 import { AlumniBoard } from './screens/AlumniBoard';
 import { AdminAlumni } from './screens/AdminAlumni';
+import { Team } from './screens/Team';
+import { TeamMe } from './screens/TeamMe';
+import { AdminMembers } from './screens/AdminMembers';
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -54,6 +57,8 @@ export function App() {
   const second = rawSecond && first !== 'admin' && first !== 'game' && first !== 'quests' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
   if (first === 'today') return <Today config={config} />;
+  // Team member profiles (docs/team.md): /team for the team, /team/me to edit your own with your PIN.
+  if (first === 'team') return rawSecond === 'me' ? <TeamMe me={me} /> : <Team config={config} me={me} />;
   if (first === 'game') return second === 'reference' ? <GameReference config={config} /> : second === 'ask' ? <GameAsk /> : <Game config={config} me={me} />;
   if (first === 'new') return <NewEntry config={config} />;
   if (first === 'measure') return <Measure config={config} robotId={second} subsystemId={third} />;
@@ -77,6 +82,7 @@ export function App() {
     if (second === 'roster') return <AdminRoster onLocked={() => void refreshMe()} />;
     if (second === 'listen') return <Listen />;
     if (second === 'alumni') return <AdminAlumni />;
+    if (second === 'members') return <AdminMembers />;
   }
   return <Home config={config} me={me} />;
 }

@@ -3,6 +3,7 @@ import type { Role, RosterPerson } from '../shared/roster';
 import type { Area } from '../shared/access';
 import type { Overlap, QuestKind, QuestRole, QuestStatus, TaskStatus } from '../shared/quest';
 import type { QuestEvent } from '../shared/questEvents';
+import type { MemberProfile as MP, LeaveReason as LR } from '../shared/members';
 import type { AlumniPerson as AP, AlumniStatus as AS, ItemInput as II } from '../shared/alumni';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
@@ -241,3 +242,33 @@ export async function alumniUploadPhoto(photo: Blob): Promise<PersonReply> {
 export const alumniRemovePhoto = () => api<PersonReply>('/api/alumni/me/photo', { method: 'DELETE' });
 export const adminAlumniPhotoOk = (id: number, ok: boolean) => api(`/api/admin/alumni/${id}/photo`, { method: 'PATCH', body: { ok } });
 export const adminRemoveAlumniPhoto = (id: number) => api(`/api/admin/alumni/${id}/photo`, { method: 'DELETE' });
+
+// ---------------------------------------------------------------- team member profiles (docs/team.md)
+
+export type { MemberItem, MemberProfile, LeaveReason } from '../shared/members';
+type ProfileReply = { profile: MP };
+
+export const membersBoard = () => api<{ people: MP[]; mine: MP | null }>('/api/members');
+export const memberMe = () => api<ProfileReply>('/api/members/me').then((r) => r.profile);
+export const memberSave = (patch: Partial<Pick<MP, 'teamRole' | 'seasons' | 'fllYears' | 'futurePlans'>>) => api<ProfileReply>('/api/members/me', { method: 'PATCH', body: patch });
+export const memberAddItem = (item: { title: string; detail: string | null }) => api<ProfileReply>('/api/members/me/items', { body: item });
+export const memberEditItem = (id: number, item: { title?: string; detail?: string | null }) => api<ProfileReply>(`/api/members/me/items/${id}`, { method: 'PATCH', body: item });
+export const memberRemoveItem = (id: number) => api<ProfileReply>(`/api/members/me/items/${id}`, { method: 'DELETE' });
+export async function memberUploadPhoto(photo: Blob): Promise<ProfileReply> {
+  let r: Response;
+  try {
+    r = await fetch('/api/members/me/photo', { method: 'PUT', headers: { 'content-type': photo.type || 'image/jpeg' }, body: photo });
+  } catch {
+    throw { status: 0, message: 'No connection. Try again when you have signal.' } satisfies ApiError;
+  }
+  const body = (await r.json().catch(() => ({}))) as ProfileReply & { error?: string };
+  if (!r.ok) throw { status: r.status, message: body.error ?? `HTTP ${r.status}` } satisfies ApiError;
+  return body;
+}
+export const memberRemovePhoto = () => api<ProfileReply>('/api/members/me/photo', { method: 'DELETE' });
+export const adminMembers = () => api<{ people: MP[] }>('/api/admin/members').then((r) => r.people);
+export const adminSetMemberStatus = (id: number, status: 'shown' | 'hidden' | 'pending') => api(`/api/admin/members/${id}`, { method: 'PATCH', body: { status } });
+export const adminMemberPhotoOk = (id: number, ok: boolean) => api(`/api/admin/members/${id}/photo`, { method: 'PATCH', body: { ok } });
+export const adminRemoveMemberPhoto = (id: number) => api(`/api/admin/members/${id}/photo`, { method: 'DELETE' });
+export const adminMoveToAlumni = (id: number, reason: LR, gradYear: number | null) =>
+  api<{ alumniId: number; name: string; pin: string }>(`/api/admin/members/${id}/to-alumni`, { body: { reason, gradYear } });

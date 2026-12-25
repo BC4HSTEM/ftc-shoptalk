@@ -21,6 +21,7 @@ import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
 import { registerQuestRoutes } from './quest';
 import { registerAlumniRoutes } from './alumni';
+import { registerMemberRoutes } from './members';
 import { questGithub } from './questEvents';
 import { GithubEventSchema, SideQuestAskSchema } from '../shared/questEvents';
 
@@ -240,6 +241,9 @@ app.use('/api/*', async (c, next) => {
 
 // ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
 registerQuestRoutes(app, config.robots, config.quest.branchRoot);
+
+// Team member profiles (docs/team.md): joined devices; /api/admin/members/* is mentors only.
+registerMemberRoutes(app);
 
 // Alumni (docs/alumni.md): /api/alumni/* passes the middleware above; /api/admin/alumni/* is mentors only.
 registerAlumniRoutes(app, {
