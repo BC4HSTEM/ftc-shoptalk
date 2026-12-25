@@ -82,3 +82,33 @@ export function BranchName({ name }: { name: string }) {
     </span>
   );
 }
+
+const COPY_ICON = 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z';
+const TICK_ICON = 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+
+/** Commands to type, in a box with a copy icon in its corner, like most code sites. */
+export function CodeBlock({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="code-block">
+      <pre>{code}</pre>
+      <button
+        type="button"
+        className="code-copy"
+        aria-label={copied ? 'Copied' : 'Copy'}
+        title={copied ? 'Copied' : 'Copy'}
+        onClick={() =>
+          void navigator.clipboard?.writeText(code).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          })
+        }
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d={copied ? TICK_ICON : COPY_ICON} fill="currentColor" />
+        </svg>
+        {copied && <span>Copied</span>}
+      </button>
+    </div>
+  );
+}
