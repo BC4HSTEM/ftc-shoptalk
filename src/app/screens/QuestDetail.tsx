@@ -18,7 +18,7 @@ import {
   type QuestDetail as Detail,
   type QuestTask,
 } from '../api';
-import { BranchName, KeyboardBar, signInHere, StatusPill, StepTile } from '../components/QuestBits';
+import { BranchName, CodeBlock, KeyboardBar, signInHere, StatusPill, StepTile } from '../components/QuestBits';
 import { navigate } from '../router';
 import { describeEvent, eventTone, type QuestEvent } from '../../shared/questEvents';
 import { suggestionDetails, type Suggestion } from '../../shared/questplan';
@@ -241,7 +241,7 @@ function Branches({ d, me }: { d: Detail; me: Me }) {
             GitHub makes <code>{d.branches.quest}</code> from <code>{d.branches.base}</code> by itself, within about 15 minutes
             of the quest opening. If it is not there yet and someone is waiting, make it now:
           </p>
-          <pre>{`git fetch origin\ngit push origin origin/${d.branches.base}:refs/heads/${d.branches.quest}`}</pre>
+          <CodeBlock code={`git fetch origin\ngit push origin origin/${d.branches.base}:refs/heads/${d.branches.quest}`} />
         </details>
       )}
     </section>
@@ -258,7 +258,7 @@ function Steps({ from, branch }: { from: string; branch: string }) {
         land on <code>{from}</code>. Then Push, ticking your branch, so the team can see it.
       </p>
       <p><strong>Terminal:</strong></p>
-      <pre>{`git fetch origin\ngit switch --no-track -c ${branch} origin/${from}\ngit push -u origin ${branch}`}</pre>
+      <CodeBlock code={`git fetch origin\ngit switch --no-track -c ${branch} origin/${from}\ngit push -u origin ${branch}`} />
     </details>
   );
 }

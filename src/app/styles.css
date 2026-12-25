@@ -394,3 +394,7 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .alumni-mine { margin: 14px 0; }
 .alumni-mine .status-pending { color: #ff8a3d; font-weight: 700; margin: 0 0 4px; }
 .alumni-mine .alumni-card { border-style: dashed; border-color: #ff8a3d; }
+.code-block { position: relative; }
+.code-block pre { padding-right: 44px; }
+.code-copy { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: #24324f; color: #c9d3e6; border: 1px solid #3a4a6b; border-radius: 6px; font-size: 0.8rem; cursor: pointer; }
+.code-copy:hover, .code-copy:focus-visible { color: #fff; border-color: #F9A773; }
