@@ -374,3 +374,6 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .alumni-quote { margin: 10px 0; }
 .alumni-quote blockquote { margin: 0; padding-left: 10px; border-left: 3px solid #3ddc97; color: #e6ecf7; font-style: italic; font-size: 1.05rem; }
 .alumni-quote figcaption { margin-top: 4px; padding-left: 13px; color: #c9d3e6; font-size: 0.85rem; }
+.alumni-mine { margin: 14px 0; }
+.alumni-mine .status-pending { color: #ff8a3d; font-weight: 700; margin: 0 0 4px; }
+.alumni-mine .alumni-card { border-style: dashed; border-color: #ff8a3d; }

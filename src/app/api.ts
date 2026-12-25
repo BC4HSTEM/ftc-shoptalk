@@ -220,7 +220,7 @@ export const alumniAddItem = (item: II) => api<PersonReply>('/api/alumni/me/item
 export const alumniEditItem = (id: number, patch: Partial<Omit<II, 'kind'>>) => api<PersonReply>(`/api/alumni/me/items/${id}`, { method: 'PATCH', body: patch });
 export const alumniRemoveItem = (id: number) => api<PersonReply>(`/api/alumni/me/items/${id}`, { method: 'DELETE' });
 export const alumniChangePin = (current: string, next: string) => api('/api/alumni/me/pin', { body: { current, next } });
-export const alumniBoard = () => api<{ people: AP[]; meId: number | null }>('/api/alumni/board');
+export const alumniBoard = () => api<{ people: AP[]; meId: number | null; mine: AP | null }>('/api/alumni/board');
 export const adminAlumni = () => api<{ people: AP[] }>('/api/admin/alumni').then((r) => r.people);
 export const adminSetAlumniStatus = (id: number, status: AS) => api(`/api/admin/alumni/${id}`, { method: 'PATCH', body: { status } });
 export const adminAlumniPin = (id: number) => api<{ pin: string }>(`/api/admin/alumni/${id}/pin`, { body: {} }).then((r) => r.pin);

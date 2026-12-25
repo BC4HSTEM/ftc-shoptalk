@@ -151,7 +151,7 @@ describe('alumni routes', () => {
     const a = browser('10.2.0.11');
     expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: '97531864' } })).status).toBe(401);
     expect((await a('/api/alumni/signin', { body: { name: 'Maya R', pin: reset } })).status).toBe(200);
-    expect((await a('/api/alumni/board')).body.meId).toBe(maya.id);
+    expect((await a('/api/alumni/board')).body).toMatchObject({ meId: maya.id, mine: { id: maya.id, status: 'shown' } });
 
     const item = board[0].items[0];
     expect((await m(`/api/admin/alumni/items/${item.id}`, { method: 'DELETE' })).status).toBe(200);
@@ -171,6 +171,10 @@ describe('alumni routes', () => {
     expect((await put(a, new TextEncoder().encode('not really a jpeg at all'))).status).toBe(415);
     const first = await put(a, jpeg(1));
     expect(first.status).toBe(200);
+    // Before a mentor shows it, Pia's own entry comes back with the board, for her alone.
+    const own0 = (await a('/api/alumni/board')).body;
+    expect(own0.people.some((p: any) => p.name === 'Pia')).toBe(false);
+    expect(own0.mine).toMatchObject({ name: 'Pia', status: 'pending', photoOk: false, photo: expect.any(String) });
     expect(first.body.person).toMatchObject({ photoOk: false, photo: expect.stringMatching(/^\/api\/alumni\/photo\/\d+\?v=/) });
     const id = first.body.person.id;
     const own = await a(first.body.person.photo);

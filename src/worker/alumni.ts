@@ -368,7 +368,8 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     const team = me ? null : await deps.teamWho(c);
     if (!me && !team) return fail(c, 401, 'Join the team on this phone, or sign in as an alumnus, to see the alumni.');
     const { results } = await c.env.DB.prepare(`SELECT ${PERSON_COLS} FROM alumni WHERE status = 'shown' ORDER BY grad_year DESC, name COLLATE NOCASE`).all<PersonRow>();
-    return c.json({ ok: true, people: await withItems(c.env.DB, results, 'board'), meId: me?.id ?? null });
+    // A signed-in alumnus also gets their own entry as they see it, so they can tell it saved even before a mentor shows it.
+    return c.json({ ok: true, people: await withItems(c.env.DB, results, 'board'), meId: me?.id ?? null, mine: me ? await person(c.env.DB, me.id) : null });
   });
 
   // ------------------------------------------------------------ mentors
