@@ -37,7 +37,10 @@ Signed-in alumni can see the board too.
    `npx wrangler secret put ALUMNI_CODE` (the secret's name comes from `alumniCodeSecret` in the join-code plug-in).
 2. Share the code and the `/alumni` link (alumni tap **Add or update my entry**) with alumni privately, for example by email from a mentor. Don't post it in
    public places.
-3. Check Home → Alumni entries now and then, and show the new ones.
+3. Check Home → Alumni entries now and then, and show the new ones. Or get an email each time something waits:
+   set up `docs/alumni-notify.gs` on the team Google account (steps at its top) and the Worker secrets
+   `ALUMNI_NOTIFY_URL` and `ALUMNI_NOTIFY_TOKEN`. ShopTalk then posts there for each new entry and each new or changed
+   picture, and the script emails the team account a link to Alumni entries. Edits that need no approval send nothing.
 
 To stop new sign-ups, delete the secret; existing alumni can still sign in with their PINs.
 

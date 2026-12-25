@@ -26,7 +26,10 @@ import {
 export const ALUMNI_COOKIE = 'st_alumni';
 export const ALUMNI_SESSION_DAYS = 60;
 
-type AppEnv = { Bindings: { DB: D1Database; MEDIA?: R2Bucket }; Variables: { who: Who } };
+type AppEnv = {
+  Bindings: { DB: D1Database; MEDIA?: R2Bucket; ALUMNI_NOTIFY_URL?: unknown; ALUMNI_NOTIFY_TOKEN?: unknown };
+  Variables: { who: Who };
+};
 type C = Context<AppEnv>;
 type Status = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 503;
 
@@ -149,6 +152,26 @@ const parseSeasons = (s: string): string[] => {
   }
 };
 
+/**
+ * Tells mentors something is waiting for them: a new entry or a new picture. Posts to the team's Apps Script
+ * (docs/alumni-notify.gs), which emails the team Google account a link to /admin/alumni. Off when its two Worker
+ * secrets aren't set. Runs after the reply, and a failure never stops the alumnus's save.
+ */
+function notifyMentors(c: C, event: 'entry' | 'picture', name: string) {
+  const url = typeof c.env.ALUMNI_NOTIFY_URL === 'string' ? c.env.ALUMNI_NOTIFY_URL : '';
+  const token = typeof c.env.ALUMNI_NOTIFY_TOKEN === 'string' ? c.env.ALUMNI_NOTIFY_TOKEN : '';
+  if (!url || !token) return;
+  const link = `${new URL(c.req.url).origin}/admin/alumni`;
+  const send = fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, event, name, link }) })
+    .then(() => undefined)
+    .catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(send);
+  } catch {
+    // No execution context (tests): the promise still runs.
+  }
+}
+
 /** Deletes someone's picture from storage and their entry. */
 async function removePhoto(c: C, id: number) {
   const row = await c.env.DB.prepare('SELECT photo_key AS key FROM alumni WHERE id = ?').bind(id).first<{ key: string | null }>();
@@ -190,6 +213,7 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     }
     await c.env.DB.prepare('UPDATE alumni SET pin_hash = ? WHERE id = ?').bind(await alumniPinHash(id, p.data.pin), id).run();
     await startSession(c, id);
+    notifyMentors(c, 'entry', p.data.name);
     return c.json({ ok: true, person: await person(c.env.DB, id) }, 201);
   });
 
@@ -330,7 +354,9 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
     await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: type } });
     await c.env.DB.prepare('UPDATE alumni SET photo_key = ?, photo_type = ?, photo_ok = 0, updated_at = ? WHERE id = ?').bind(key, type, now(), me.id).run();
     if (old?.key) await c.env.MEDIA.delete(old.key);
-    return c.json({ ok: true, person: await person(c.env.DB, me.id) });
+    const who = await person(c.env.DB, me.id);
+    if (who) notifyMentors(c, 'picture', who.name);
+    return c.json({ ok: true, person: who });
   });
 
   app.delete('/api/alumni/me/photo', async (c) => {
