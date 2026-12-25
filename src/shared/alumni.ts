@@ -52,8 +52,8 @@ export const PinSchema = z
   .regex(new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`), `Use ${PIN_MIN} to ${PIN_MAX} digits.`);
 
 const thisYear = () => new Date().getUTCFullYear();
-const text = (max: number) => z.string().trim().max(max);
-const optText = (max: number) =>
+export const text = (max: number) => z.string().trim().max(max);
+export const optText = (max: number) =>
   z
     .string()
     .trim()
@@ -76,6 +76,13 @@ const url = z
   .transform((s) => (s ? s : null))
   .refine((s) => s === null || /^https:\/\/[^\s<>"]+$/i.test(s), 'Links must start with https://');
 
+/** FTC seasons ticked: known ids only, stored newest first (optional). */
+export const SeasonsField = z
+  .array(z.string().refine((id) => SEASON_IDS.has(id), 'Unknown season.'))
+  .max(FTC_SEASONS.length)
+  .nullish()
+  .transform((list) => FTC_SEASONS.map((s) => s.id).filter((id) => (list ?? []).includes(id)));
+
 export const NameSchema = text(60).min(2, 'Type your name.');
 
 export const ProfileSchema = z.object({
@@ -85,11 +92,7 @@ export const ProfileSchema = z.object({
   /** Years in FIRST LEGO League, free text (optional). */
   fllYears: optText(40),
   /** FTC seasons they were on the team, newest first (optional). */
-  seasons: z
-    .array(z.string().refine((id) => SEASON_IDS.has(id), 'Unknown season.'))
-    .max(FTC_SEASONS.length)
-    .nullish()
-    .transform((list) => FTC_SEASONS.map((s) => s.id).filter((id) => (list ?? []).includes(id))),
+  seasons: SeasonsField,
   teamRoles: optText(200),
   message: optText(1000),
 });

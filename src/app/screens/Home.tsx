@@ -45,10 +45,12 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/measure')}>Measurements</button>
         <button className="link" onClick={() => navigate('/game')}>Game manual</button>
         <button className="link" onClick={() => navigate('/game/reference')}>Quick reference</button>
+        <button className="link" onClick={() => navigate('/team')}>Our team</button>
         <button className="link" onClick={() => navigate('/alumni')}>Alumni</button>
         <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
         <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>
+        <button className="link" onClick={() => navigate('/admin/members')}>Team profiles</button>
         <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>
       </nav>
       <p className="note">
