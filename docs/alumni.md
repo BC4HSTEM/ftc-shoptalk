@@ -8,7 +8,7 @@ anything else. Each person can list as many of each as they like.
 | Who | Where | What |
 |---|---|---|
 | Anyone | `/alumni` | The alumni list, with **Add or update my entry** for alumni. The list itself shows on a joined team phone or for a signed-in alumnus. |
-| Alumnus, first visit | `/alumni/me` | Types the **alumni code** (from a mentor), their name, and a PIN they choose (6–12 digits). That adds their entry and signs them in. |
+| Alumnus, first visit | `/alumni/me` | Types the **alumni code** (from a mentor), their name, and a PIN they choose (6–12 digits). That adds their entry and signs them in. Everything else is optional: grad year, the FTC seasons they were on the team (a checklist), years in FIRST LEGO League, what they did, a note to future teams (shown as a quote), and their items. |
 | Alumnus, later | `/alumni/me` | Signs in with their name and their own PIN. Edits their profile, adds or changes items, adds or changes their picture, changes their PIN. |
 | Team | `/alumni` (Home → Alumni) | Sees the entries a mentor has shown. |
 | Mentor | `/admin/alumni` (Home → Alumni entries) | Shows new entries to the team, approves pictures, hides or removes an entry, a picture or one item, gives a new PIN to someone who forgot theirs (shown once). |

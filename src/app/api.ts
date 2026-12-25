@@ -214,7 +214,7 @@ export const alumniMe = () => api<{ codeSet: boolean; person: AP | null }>('/api
 export const alumniStart = (b: { code: string; name: string; gradYear: number | null; pin: string }) => api<PersonReply>('/api/alumni/start', { body: b });
 export const alumniSignIn = (name: string, pin: string) => api<PersonReply>('/api/alumni/signin', { body: { name, pin } });
 export const alumniSignOut = () => api('/api/alumni/signout', { method: 'POST' });
-export const alumniSaveProfile = (patch: Partial<Pick<AP, 'name' | 'gradYear' | 'teamYears' | 'teamRoles' | 'message'>>) =>
+export const alumniSaveProfile = (patch: Partial<Pick<AP, 'name' | 'gradYear' | 'teamYears' | 'fllYears' | 'seasons' | 'teamRoles' | 'message'>>) =>
   api<PersonReply>('/api/alumni/me', { method: 'PATCH', body: patch });
 export const alumniAddItem = (item: II) => api<PersonReply>('/api/alumni/me/items', { body: item });
 export const alumniEditItem = (id: number, patch: Partial<Omit<II, 'kind'>>) => api<PersonReply>(`/api/alumni/me/items/${id}`, { method: 'PATCH', body: patch });

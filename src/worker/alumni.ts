@@ -58,6 +58,8 @@ type PersonRow = {
   name: string;
   gradYear: number | null;
   teamYears: string | null;
+  fllYears: string | null;
+  seasons: string;
   teamRoles: string | null;
   message: string | null;
   status: AlumniStatus;
@@ -65,7 +67,7 @@ type PersonRow = {
   photoKey: string | null;
   photoOk: number;
 };
-const PERSON_COLS = `id, name, grad_year AS gradYear, team_years AS teamYears, team_roles AS teamRoles, message, status, updated_at AS updatedAt,
+const PERSON_COLS = `id, name, grad_year AS gradYear, team_years AS teamYears, fll_years AS fllYears, seasons, team_roles AS teamRoles, message, status, updated_at AS updatedAt,
   photo_key AS photoKey, photo_ok AS photoOk`;
 
 /** Pictures: JPEG, PNG or WebP, checked by their first bytes as well as the declared type. The app shrinks them first. */
@@ -87,8 +89,9 @@ async function withItems(db: D1Database, people: PersonRow[], viewer: Viewer = '
     .prepare(`SELECT ${ITEM_COLS} FROM alumni_items WHERE alumni_id IN (${ids.map(() => '?').join(',')})`)
     .bind(...ids)
     .all<AlumniItem & { alumniId: number }>();
-  return people.map(({ photoKey, photoOk, ...p }) => ({
+  return people.map(({ photoKey, photoOk, seasons, ...p }) => ({
     ...p,
+    seasons: parseSeasons(seasons),
     // The key's random part makes a new URL for each new picture, so browsers can cache it.
     photo: photoKey && (photoOk || viewer !== 'board') ? `/api/alumni/photo/${p.id}?v=${photoKey.split('/').pop()}` : null,
     photoOk: Boolean(photoKey && photoOk),
@@ -136,6 +139,15 @@ async function signedIn(c: C): Promise<{ id: number; hash: string } | null> {
   }
   return { id: row.id, hash };
 }
+
+const parseSeasons = (s: string): string[] => {
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
 
 /** Deletes someone's picture from storage and their entry. */
 async function removePhoto(c: C, id: number) {
@@ -209,10 +221,16 @@ export function registerAlumniRoutes(app: Hono<AppEnv>, deps: AlumniDeps) {
   app.patch('/api/alumni/me', async (c) => {
     const me = await signedIn(c);
     if (!me) return fail(c, 401, 'Sign in with your name and PIN first.');
-    const p = ProfilePatchSchema.safeParse(await body(c));
+    const raw = await body(c);
+    const p = ProfilePatchSchema.safeParse(raw);
     if (!p.success) return invalid(c, p.error);
-    const cols: Record<string, string> = { name: 'name', gradYear: 'grad_year', teamYears: 'team_years', teamRoles: 'team_roles', message: 'message' };
-    const sets = Object.entries(p.data).filter(([k, v]) => k in cols && v !== undefined);
+    const cols: Record<string, string> = {
+      name: 'name', gradYear: 'grad_year', teamYears: 'team_years', fllYears: 'fll_years', seasons: 'seasons', teamRoles: 'team_roles', message: 'message',
+    };
+    // A patch that leaves seasons out keeps them; the schema turns a missing list into [], so look at the raw body.
+    const sets = Object.entries(p.data)
+      .filter(([k, v]) => k in cols && v !== undefined && (k !== 'seasons' || Array.isArray((raw as { seasons?: unknown })?.seasons)))
+      .map(([k, v]) => [k, k === 'seasons' ? JSON.stringify(v) : v] as const);
     if (sets.length) {
       try {
         await c.env.DB.prepare(`UPDATE alumni SET ${sets.map(([k]) => `${cols[k]} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)

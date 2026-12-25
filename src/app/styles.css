@@ -364,3 +364,13 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .file-button { display: inline-block; padding: 8px 14px; border-radius: 8px; border: 1px solid #2c3a57; cursor: pointer; }
 .alumni-way-in { border: 1px solid #3ddc97; border-radius: 12px; padding: 12px 14px; margin: 14px 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .alumni-way-in p { margin: 0; flex: 1 1 240px; }
+.alumni-seasons { border: 1px solid #2c3a57; border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.alumni-seasons legend { padding: 0 4px; }
+.alumni-form .alumni-seasons label { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; }
+.alumni-form .alumni-seasons input[type='checkbox'] { width: auto; flex: none; margin: 0; }
+.alumni-seasons .link { justify-self: start; }
+.alumni-season-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.alumni-season { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #1b2740; border: 1px solid #ff8a3d; }
+.alumni-quote { margin: 10px 0; }
+.alumni-quote blockquote { margin: 0; padding-left: 10px; border-left: 3px solid #3ddc97; color: #e6ecf7; font-style: italic; font-size: 1.05rem; }
+.alumni-quote figcaption { margin-top: 4px; padding-left: 13px; color: #c9d3e6; font-size: 0.85rem; }

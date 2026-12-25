@@ -16,7 +16,7 @@ import {
   type AlumniPerson,
   type PublicConfig,
 } from '../api';
-import { ITEM_KINDS, KIND_INFO, PIN_MAX, PIN_MIN, yearsText, type ItemKind } from '../../shared/alumni';
+import { FTC_SEASONS, ITEM_KINDS, KIND_INFO, PIN_MAX, PIN_MIN, seasonLabel, yearsText, type ItemKind } from '../../shared/alumni';
 import { navigate } from '../router';
 import { downscalePhoto } from '../media';
 
@@ -203,41 +203,66 @@ function PhotoForm({ person, run }: { person: AlumniPerson; run: (a: () => Promi
 function ProfileForm({ person, save }: { person: AlumniPerson; save: (p: Partial<AlumniPerson>) => Promise<boolean> }) {
   const [name, setName] = useState(person.name);
   const [grad, setGrad] = useState(person.gradYear ? String(person.gradYear) : '');
-  const [teamYears, setTeamYears] = useState(person.teamYears ?? '');
+  const [seasons, setSeasons] = useState<string[]>(person.seasons ?? []);
+  const [fllYears, setFllYears] = useState(person.fllYears ?? '');
   const [teamRoles, setTeamRoles] = useState(person.teamRoles ?? '');
   const [message, setMessage] = useState(person.message ?? '');
   const [saved, setSaved] = useState(false);
+  const [older, setOlder] = useState(false);
+  const sameSeasons = seasons.length === (person.seasons ?? []).length && seasons.every((s) => person.seasons.includes(s));
   const dirty =
-    name !== person.name || toYear(grad) !== person.gradYear || teamYears !== (person.teamYears ?? '') || teamRoles !== (person.teamRoles ?? '') || message !== (person.message ?? '');
+    name !== person.name ||
+    toYear(grad) !== person.gradYear ||
+    !sameSeasons ||
+    fllYears !== (person.fllYears ?? '') ||
+    teamRoles !== (person.teamRoles ?? '') ||
+    message !== (person.message ?? '');
+  const changed = <T,>(set: (v: T) => void) => (v: T) => (set(v), setSaved(false));
+  const toggle = (id: string) => changed(setSeasons)(seasons.includes(id) ? seasons.filter((s) => s !== id) : [...seasons, id]);
+  // The ten newest seasons show; older ones open on request (or already show when one of them is ticked).
+  const recent = FTC_SEASONS.slice(0, 10);
+  const showOlder = older || FTC_SEASONS.slice(10).some((s) => seasons.includes(s.id));
 
   return (
     <form
       className="alumni-form"
       onSubmit={(e) => {
         e.preventDefault();
-        void save({ name, gradYear: toYear(grad), teamYears, teamRoles, message }).then((ok) => setSaved(ok));
+        void save({ name, gradYear: toYear(grad), seasons, fllYears, teamRoles, message }).then((ok) => setSaved(ok));
       }}
     >
       <h2 className="label">About you</h2>
+      <p className="hint small">Only your name is needed. Fill in whatever you like.</p>
       <label>
         Name
-        <input value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} maxLength={60} />
+        <input value={name} onChange={(e) => changed(setName)(e.target.value)} maxLength={60} />
       </label>
       <label>
         Year you finished high school
-        <input inputMode="numeric" value={grad} onChange={(e) => (setGrad(e.target.value.replace(/\D/g, '').slice(0, 4)), setSaved(false))} />
+        <input inputMode="numeric" value={grad} onChange={(e) => changed(setGrad)(e.target.value.replace(/\D/g, '').slice(0, 4))} />
       </label>
+      <fieldset className="alumni-seasons">
+        <legend>FTC seasons you were on the team</legend>
+        {(showOlder ? FTC_SEASONS : recent).map((s) => (
+          <label key={s.id}>
+            <input type="checkbox" checked={seasons.includes(s.id)} onChange={() => toggle(s.id)} /> {seasonLabel(s.id)}
+          </label>
+        ))}
+        {!showOlder && (
+          <button type="button" className="link" onClick={() => setOlder(true)}>Earlier seasons</button>
+        )}
+      </fieldset>
       <label>
-        Years on the team
-        <input value={teamYears} onChange={(e) => (setTeamYears(e.target.value), setSaved(false))} maxLength={40} placeholder="e.g. 2019-2023" />
+        Years in FIRST LEGO League <span className="hint">(if you did FLL)</span>
+        <input value={fllYears} onChange={(e) => changed(setFllYears)(e.target.value)} maxLength={40} placeholder="e.g. 2014-2017" />
       </label>
       <label>
         What you did on the team
-        <input value={teamRoles} onChange={(e) => (setTeamRoles(e.target.value), setSaved(false))} maxLength={200} placeholder="e.g. Driver, CAD, outreach" />
+        <input value={teamRoles} onChange={(e) => changed(setTeamRoles)(e.target.value)} maxLength={200} placeholder="e.g. Driver, CAD, outreach" />
       </label>
       <label>
-        A note to today's team <span className="hint">(optional)</span>
-        <textarea rows={3} value={message} onChange={(e) => (setMessage(e.target.value), setSaved(false))} maxLength={1000} placeholder="Advice, a favourite memory, what you wish you'd known" />
+        A note to future teams
+        <textarea rows={3} value={message} onChange={(e) => changed(setMessage)(e.target.value)} maxLength={1000} placeholder="A quote, advice, a favourite memory, what you wish you'd known" />
       </label>
       <button type="submit" disabled={!dirty}>Save</button>
       {saved && !dirty && <span className="hint"> Saved.</span>}
