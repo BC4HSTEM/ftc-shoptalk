@@ -8,6 +8,7 @@ import {
   getQuest,
   joinQuest,
   leaveQuest,
+  planQuest,
   proposeQuest,
   releaseTask,
   reviewQuest,
@@ -20,6 +21,7 @@ import {
 import { BranchName, KeyboardBar, signInHere, StatusPill, StepTile } from '../components/QuestBits';
 import { navigate } from '../router';
 import { describeEvent, eventTone, type QuestEvent } from '../../shared/questEvents';
+import { suggestionDetails, type Suggestion } from '../../shared/questplan';
 import { QUEST_ROLES, ROLE_HINTS, roleLabel, TASK_STATUSES, type QuestRole, type TaskStatus } from '../../shared/quest';
 
 const TASK_LABELS: Record<TaskStatus, string> = { open: 'Open', claimed: 'Being coded', review: 'In review', done: 'Done' };
@@ -138,7 +140,7 @@ export function QuestDetail({ id, config, me, onMeChanged }: { id: number; confi
         </ul>
       </section>
 
-      <Tasks d={d} me={me} canPlan={canPlan} canJoin={canJoin} run={run} />
+      <Tasks d={d} me={me} canPlan={canPlan} canJoin={canJoin} garrett={Boolean(config.aiDrafts)} run={run} />
       <QuestActivity d={d} />
     </main>
   );
@@ -234,7 +236,11 @@ function Branches({ d, me }: { d: Detail; me: Me }) {
       ))}
       {me.role === 'mentor' && !isSelf && q.status === 'open' && (
         <details className="hint">
-          <summary>Make the quest branch (once, before anyone starts)</summary>
+          <summary>The quest branch</summary>
+          <p>
+            GitHub makes <code>{d.branches.quest}</code> from <code>{d.branches.base}</code> by itself, within about 15 minutes
+            of the quest opening. If it is not there yet and someone is waiting, make it now:
+          </p>
           <pre>{`git fetch origin\ngit push origin origin/${d.branches.base}:refs/heads/${d.branches.quest}`}</pre>
         </details>
       )}
@@ -257,18 +263,43 @@ function Steps({ from, branch }: { from: string; branch: string }) {
   );
 }
 
-function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: boolean; canJoin: boolean; run: (a: () => Promise<unknown>) => Promise<void> }) {
+function Tasks({
+  d,
+  me,
+  canPlan,
+  canJoin,
+  garrett,
+  run,
+}: {
+  d: Detail;
+  me: Me;
+  canPlan: boolean;
+  canJoin: boolean;
+  garrett: boolean;
+  run: (a: () => Promise<unknown>) => Promise<void>;
+}) {
   const q = d.quest;
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [files, setFiles] = useState('');
   const myId = me.person?.id ?? null;
   const shared = (t: QuestTask) => d.overlaps.filter((o) => o.tasks.some((x) => x.taskId === t.id));
+  // A quest never waits on a mentor: anyone who may join can add the piece they are about to do, and it is theirs.
+  const canAdd = canPlan || canJoin;
+  const ownsIt = !canPlan;
 
   return (
     <section>
       <h2>Tasks</h2>
-      {!d.tasks.length && <p className="hint">{canPlan ? 'Split the quest into pieces one person can code on their own branch.' : 'No tasks yet. A mentor splits the quest into tasks.'}</p>}
+      {!d.tasks.length && (
+        <p className="hint">
+          {canPlan
+            ? `Split the quest into pieces one person can code on their own branch.${garrett ? ' Not sure how? Ask Garrett below: you don’t need to know the code.' : ''}`
+            : canJoin
+              ? 'No tasks yet, and you don’t have to wait for one. Add the piece you’re going to work on below: it’s yours as soon as you add it.'
+              : 'No tasks yet.'}
+        </p>
+      )}
       {d.overlaps.length > 0 && (
         <div className="warn">
           <strong>Heads up: two tasks expect to change the same file.</strong> Agree who goes first, or split the work differently,
@@ -297,6 +328,7 @@ function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: b
                     ))}
                   </p>
                 )}
+                {(mineTask || canPlan) && t.status !== 'done' && <FilesEditor task={t} onSave={(files) => run(() => editTask(q.id, t.id, { files }))} />}
                 <small className="hint">Branch: {t.branch}</small>
                 <EventList events={d.events.filter((e) => e.taskId === t.id).slice(0, 3)} />
               </div>
@@ -317,7 +349,8 @@ function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: b
           );
         })}
       </ul>
-      {canPlan && (
+      {garrett && canAdd && <Garrett questId={q.id} ownsIt={ownsIt} run={run} />}
+      {canAdd && (
         <form
           className="quest-form add-task"
           onSubmit={(e) => {
@@ -330,14 +363,110 @@ function Tasks({ d, me, canPlan, canJoin, run }: { d: Detail; me: Me; canPlan: b
             });
           }}
         >
-          <p className="label">Add a task</p>
+          <p className="label">{ownsIt ? 'Add my task' : 'Add a task'}</p>
+          {ownsIt && <p className="hint">Say what you’ll do. It’s yours as soon as you add it, with its own branch.</p>}
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="e.g. Aim math: turn the camera's CELL into a turret angle" />
           <textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={4000} placeholder="What to do, in plain words (optional)" />
-          <textarea rows={2} value={files} onChange={(e) => setFiles(e.target.value)} placeholder={'Files it will change, one per line (optional)\nTeamCode/src/main/java/org/firstinspires/ftc/teamcode/mechanisms/Turret.java'} />
+          <textarea rows={2} value={files} onChange={(e) => setFiles(e.target.value)} placeholder={'Files, only if you already know them (optional), one per line.\nNot sure? Leave it empty: whoever codes it adds them once they start.'} />
           <button type="submit" disabled={!title.trim()}>Add task</button>
         </form>
       )}
     </section>
+  );
+}
+
+/** The files a task touches, which its coder often only learns once they start. One path per line. */
+function FilesEditor({ task, onSave }: { task: QuestTask; onSave: (files: string[]) => Promise<void> }) {
+  const [text, setText] = useState(task.files.join('\n'));
+  return (
+    <details className="hint files-editor">
+      <summary>{task.files.length ? 'Change files' : 'Add files (once you know them)'}</summary>
+      <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="TeamCode/src/main/java/…/Intake.java" />
+      <button type="button" onClick={() => void onSave(text.split('\n').map((f) => f.trim()).filter(Boolean))}>Save files</button>
+    </details>
+  );
+}
+
+/**
+ * "Plan with Garrett": suggested tasks a mentor who has never coded can still hand out and check. Each one says how
+ * to see it worked and what to ask the student. Files are guesses from the repo's file names.
+ */
+function Garrett({ questId, ownsIt, run }: { questId: number; ownsIt: boolean; run: (a: () => Promise<unknown>) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState<{ tasks: Suggestion[]; mentorTips?: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<Set<number>>(new Set());
+
+  async function ask() {
+    setBusy(true);
+    setError(null);
+    try {
+      setPlan(await planQuest(questId));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="garrett-plan">
+      <p>
+        <button type="button" onClick={() => void ask()} disabled={busy}>
+          {busy ? 'Garrett is thinking… (up to a minute)' : plan ? 'Ask Garrett again' : 'Plan with Garrett'}
+        </button>{' '}
+        <small className="hint">
+          {ownsIt ? 'Ideas for pieces to work on.' : 'Suggested tasks in plain words, with how to check each one, even if you don’t code.'}
+        </small>
+      </p>
+      {error && <p className="error">{error}</p>}
+      {plan?.mentorTips && !ownsIt && <p className="hint"><strong>Tip:</strong> {plan.mentorTips}</p>}
+      {plan && (
+        <ol className="suggestions">
+          {plan.tasks.map((s, n) => (
+            <li key={n}>
+              <strong>{s.title}</strong>
+              {s.why && <p>{s.why}</p>}
+              {s.steps.length > 0 && (
+                <ol>
+                  {s.steps.map((x, k) => (
+                    <li key={k}>{x}</li>
+                  ))}
+                </ol>
+              )}
+              {s.files.length > 0 && (
+                <p className="task-files">
+                  Maybe: {s.files.map((f) => <code key={f} title={f}>{f.split('/').pop()}</code>)}
+                </p>
+              )}
+              {s.check && <p><strong>How to check it:</strong> {s.check}</p>}
+              {s.ask.length > 0 && !ownsIt && (
+                <div>
+                  <strong>Ask the student:</strong>
+                  <ul>
+                    {s.ask.map((x, k) => (
+                      <li key={k}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={added.has(n)}
+                onClick={() =>
+                  void run(async () => {
+                    await addTask(questId, { title: s.title, details: suggestionDetails(s), files: s.files });
+                    setAdded((a) => new Set([...a, n]));
+                  })
+                }
+              >
+                {added.has(n) ? 'Added' : ownsIt ? 'Take this one' : 'Add this task'}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 

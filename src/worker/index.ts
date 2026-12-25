@@ -20,6 +20,8 @@ import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../sha
 import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
 import { registerQuestRoutes } from './quest';
+import { makePlanner } from './questplan';
+import { questBase, questBranch } from '../shared/quest';
 import { registerAlumniRoutes } from './alumni';
 import { registerMemberRoutes } from './members';
 import { questGithub } from './questEvents';
@@ -212,6 +214,25 @@ app.post('/api/ingest/side-quest', async (c) => {
   return c.json({ ok: true, ...(await questGh.sideQuest(c.env.DB, parsed.data.branch, parsed.data.base)) });
 });
 
+/**
+ * Branches the season repo's GitHub Action should make: one quest branch per open team challenge, from its robot's
+ * main. Making them is idempotent on GitHub's side, so the Action can ask on every run.
+ */
+app.get('/api/ingest/quest-branches', async (c) => {
+  const denied = await checkIngest(c);
+  if (denied) return denied;
+  const { results } = await c.env.DB.prepare("SELECT robot_id AS robotId, slug, kind FROM quests WHERE kind = 'team' AND status = 'open' ORDER BY id").all<{
+    robotId: string;
+    slug: string;
+    kind: 'team';
+  }>();
+  const branches = results.flatMap((q) => {
+    const robot = config.robots.find((r) => r.id === q.robotId);
+    return robot ? [{ branch: questBranch(robot, q, config.quest.branchRoot), base: questBase(robot, config.quest.branchRoot) }] : [];
+  });
+  return c.json({ ok: true, repo: githubSource?.repo ?? null, branches });
+});
+
 /** Constant-time comparison for machine tokens (no case folding, unlike join codes). */
 async function sameToken(a: string, b: string) {
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
@@ -223,7 +244,7 @@ async function sameToken(a: string, b: string) {
 // /api/public/* is open: it serves only the notebook entries a mentor published to the team website.
 // /api/game is open: it only repeats the game publisher's public document versions, and the team's
 // email alert script (docs/game-watch-email.gs) reads it without a session.
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/ingest/github', '/api/ingest/side-quest', '/api/game']);
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/ingest/github', '/api/ingest/side-quest', '/api/ingest/quest-branches', '/api/game']);
 
 app.use('/api/*', async (c, next) => {
   // /api/alumni/* checks its own sign-in (src/worker/alumni.ts): alumni don't join the team.
@@ -240,7 +261,9 @@ app.use('/api/*', async (c, next) => {
 });
 
 // ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
-registerQuestRoutes(app, config.robots, config.quest.branchRoot);
+registerQuestRoutes(app, config.robots, config.quest.branchRoot, (c) =>
+  makePlanner((c.env as Env).AI, summarizerOn(config, c.env as Env), githubSource?.repo),
+);
 
 // Team member profiles (docs/team.md): joined devices; /api/admin/members/* is mentors only.
 registerMemberRoutes(app);

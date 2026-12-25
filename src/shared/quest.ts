@@ -219,6 +219,30 @@ export function mayPlanTasks(actor: Actor, q: QuestFacts): Verdict {
   return no(403, 'Mentors split team challenges into tasks. Suggest one to a mentor.');
 }
 
+/**
+ * Add a task. Anyone who may plan; and any student who may join an open team quest, so a quest never waits on a
+ * mentor's breakdown. A student's own task is claimed for them at once (`selfClaim`).
+ */
+export function mayAddTask(actor: Actor, q: QuestFacts): { ok: true; selfClaim?: boolean } | Refusal {
+  const plan = mayPlanTasks(actor, q);
+  if (plan.ok) return plan;
+  const join = mayJoin(actor, q);
+  return join.ok ? { ok: true, selfClaim: true } : join;
+}
+
+/**
+ * Change a task. Planners change anything; the task's own coder changes its words and files (often they only learn
+ * which files once they start), but not its status, which a mentor sets when the work is checked.
+ */
+export function mayEditTask(actor: Actor, q: QuestFacts, task: { coderId: number | null }, patch: { status?: unknown }): Verdict {
+  const plan = mayPlanTasks(actor, q);
+  if (plan.ok) return plan;
+  if (actor.personId != null && task.coderId === actor.personId) {
+    return patch.status === undefined ? yes : no(403, 'A mentor marks the task done once they have seen it work.');
+  }
+  return plan;
+}
+
 /** Claim a task to code it. Needs to be someone who may join the quest; one coder per task. */
 export function mayClaim(actor: Actor, q: QuestFacts, task: { coderId: number | null; status: TaskStatus }): Verdict {
   const join = mayJoin(actor, q);
