@@ -214,7 +214,7 @@ function Branches({ d, me }: { d: Detail; me: Me }) {
   const mine = d.tasks.filter((t) => t.coderId != null && t.coderId === me.person?.id && t.status !== 'done');
   const isSelf = q.kind === 'self';
   return (
-    <section>
+    <section id="branches">
       <h2>Branches</h2>
       <p>
         {isSelf ? 'Your own branch' : 'Quest branch'}: <BranchName name={d.branches.quest} />
@@ -222,7 +222,7 @@ function Branches({ d, me }: { d: Detail; me: Me }) {
       <p className="hint">
         {isSelf
           ? `Made from ${d.branches.base}. It stays off team branches until a mentor approves bringing this to the team.`
-          : `Tasks are merged into it by pull request. When the quest is done, a mentor merges it into ${d.branches.base}.`}
+          : `Nobody codes on it directly: each task has its own branch, made from this one and merged back by pull request. When the quest is done, a mentor merges it into ${d.branches.base}.`}
       </p>
       {isSelf && me.person?.id === q.ownerId && <Steps from={d.branches.base} branch={d.branches.quest} />}
       {mine.map((t) => (
@@ -291,6 +291,12 @@ function Tasks({
   return (
     <section>
       <h2>Tasks</h2>
+      {myId == null && me.role !== 'mentor' && q.status === 'open' && (
+        <p className="hint start-here">
+          <strong>Want to work on this?</strong> <button className="link" onClick={signInHere}>Sign in with your PIN</button> first.
+          Then claim a task, or add your own, and this page shows you step by step how to make your branch and start.
+        </p>
+      )}
       {!d.tasks.length && (
         <p className="hint">
           {canPlan
@@ -329,7 +335,7 @@ function Tasks({
                   </p>
                 )}
                 {(mineTask || canPlan) && t.status !== 'done' && <FilesEditor task={t} onSave={(files) => run(() => editTask(q.id, t.id, { files }))} />}
-                <small className="hint">Branch: {t.branch}</small>
+                <TaskBranch task={t} mine={mineTask} quest={d.branches.quest} />
                 <EventList events={d.events.filter((e) => e.taskId === t.id).slice(0, 3)} />
               </div>
               <div className="task-buttons">
@@ -372,6 +378,39 @@ function Tasks({
         </form>
       )}
     </section>
+  );
+}
+
+/**
+ * A task's branch, saying whose it is and what to do with it, so a copied name never arrives without instructions.
+ * The coder's own steps are under Branches; everyone else learns what the name is for.
+ */
+function TaskBranch({ task, mine, quest }: { task: QuestTask; mine: boolean; quest: string }) {
+  if (task.status === 'done') return <small className="hint">Merged into the quest branch. Branch: <code>{task.branch}</code></small>;
+  if (mine) {
+    return (
+      <small className="hint">
+        Your branch: <code>{task.branch}</code>. The steps to make it and start are under <a href="#branches">Branches</a> above.
+      </small>
+    );
+  }
+  if (task.coderId != null) {
+    return (
+      <details className="hint task-branch">
+        <summary>
+          {task.coderName ? `${task.coderName}’s` : 'Their'} branch: <code>{task.branch}</code>
+        </summary>
+        <p>
+          It’s theirs to push to, so don’t commit on it. To look at their work: in SourceTree, Fetch, then find it under
+          Remotes › origin (it shows up once they push). To help, ask them to pair, or pick another task.
+        </p>
+      </details>
+    );
+  }
+  return (
+    <small className="hint">
+      Whoever claims it works on <code>{task.branch}</code>, made from <code>{quest}</code>. Claim it to get the steps.
+    </small>
   );
 }
 
