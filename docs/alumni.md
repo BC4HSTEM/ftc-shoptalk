@@ -7,9 +7,10 @@ anything else. Each person can list as many of each as they like.
 
 | Who | Where | What |
 |---|---|---|
-| Alumnus, first visit | `/alumni` | Types the **alumni code** (from a mentor), their name, and a PIN they choose (6–12 digits). That adds their entry and signs them in. |
-| Alumnus, later | `/alumni` | Signs in with their name and their own PIN. Edits their profile, adds or changes items, adds or changes their picture, changes their PIN. |
-| Team | `/alumni/board` (Home → Alumni) | Sees the entries a mentor has shown. Needs a joined phone. |
+| Anyone | `/alumni` | The alumni list, with **Add or update my entry** for alumni. The list itself shows on a joined team phone or for a signed-in alumnus. |
+| Alumnus, first visit | `/alumni/me` | Types the **alumni code** (from a mentor), their name, and a PIN they choose (6–12 digits). That adds their entry and signs them in. Everything else is optional: grad year, the FTC seasons they were on the team (a checklist), years in FIRST LEGO League, what they did, a note to future teams (shown as a quote), and their items. |
+| Alumnus, later | `/alumni/me` | Signs in with their name and their own PIN. Edits their profile, adds or changes items, adds or changes their picture, changes their PIN. |
+| Team | `/alumni` (Home → Alumni) | Sees the entries a mentor has shown. |
 | Mentor | `/admin/alumni` (Home → Alumni entries) | Shows new entries to the team, approves pictures, hides or removes an entry, a picture or one item, gives a new PIN to someone who forgot theirs (shown once). |
 
 Signed-in alumni can see the board too.
@@ -34,7 +35,7 @@ Signed-in alumni can see the board too.
 
 1. Choose an alumni code, different from the team code, and set it as a Worker secret:
    `npx wrangler secret put ALUMNI_CODE` (the secret's name comes from `alumniCodeSecret` in the join-code plug-in).
-2. Share the code and the `/alumni` link with alumni privately, for example by email from a mentor. Don't post it in
+2. Share the code and the `/alumni` link (alumni tap **Add or update my entry**) with alumni privately, for example by email from a mentor. Don't post it in
    public places.
 3. Check Home → Alumni entries now and then, and show the new ones.
 

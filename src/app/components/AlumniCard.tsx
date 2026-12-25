@@ -1,4 +1,4 @@
-import { ITEM_KINDS, KIND_INFO, yearsText, type AlumniPerson } from '../../shared/alumni';
+import { ITEM_KINDS, KIND_INFO, seasonLabel, yearsText, type AlumniPerson } from '../../shared/alumni';
 
 /** One alumnus as the team sees them: profile, then each kind of item they listed. */
 export function AlumniCard({ p, children }: { p: AlumniPerson; children?: React.ReactNode }) {
@@ -9,13 +9,22 @@ export function AlumniCard({ p, children }: { p: AlumniPerson; children?: React.
         {p.name}
         {p.gradYear && <small> · class of {p.gradYear}</small>}
       </h2>
-      {(p.teamYears || p.teamRoles) && (
-        <p className="hint">
-          On the team{p.teamYears ? ` ${p.teamYears}` : ''}
-          {p.teamRoles ? `: ${p.teamRoles}` : ''}
+      {p.seasons.length > 0 && (
+        <p className="alumni-season-list">
+          {p.seasons.map((id) => (
+            <span key={id} className="alumni-season">{seasonLabel(id)}</span>
+          ))}
         </p>
       )}
-      {p.message && <blockquote>{p.message}</blockquote>}
+      {p.seasons.length === 0 && p.teamYears && <p className="hint">On the team {p.teamYears}</p>}
+      {p.teamRoles && <p className="hint">On the team: {p.teamRoles}</p>}
+      {p.fllYears && <p className="hint">FIRST LEGO League: {p.fllYears}</p>}
+      {p.message && (
+        <figure className="alumni-quote">
+          <blockquote>“{p.message}”</blockquote>
+          <figcaption>— {p.name}, to future teams</figcaption>
+        </figure>
+      )}
       {ITEM_KINDS.map((kind) => {
         const items = p.items.filter((i) => i.kind === kind);
         if (!items.length) return null;

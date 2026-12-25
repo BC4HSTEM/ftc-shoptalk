@@ -18,6 +18,31 @@ export const KIND_INFO: Record<ItemKind, { heading: string; noun: string; title:
   other: { heading: 'Other', noun: 'item', title: 'Anything else worth sharing', place: '(optional)' },
 };
 
+/**
+ * FIRST Tech Challenge seasons, newest first, for "which seasons were you on the team?". Add the new season each
+ * September (its id matches the config's season.id).
+ */
+export const FTC_SEASONS: { id: string; name: string }[] = [
+  { id: '2026-2027', name: 'BIOBUZZ' },
+  { id: '2025-2026', name: 'DECODE' },
+  { id: '2024-2025', name: 'INTO THE DEEP' },
+  { id: '2023-2024', name: 'CENTERSTAGE' },
+  { id: '2022-2023', name: 'POWERPLAY' },
+  { id: '2021-2022', name: 'FREIGHT FRENZY' },
+  { id: '2020-2021', name: 'ULTIMATE GOAL' },
+  { id: '2019-2020', name: 'SKYSTONE' },
+  { id: '2018-2019', name: 'ROVER RUCKUS' },
+  { id: '2017-2018', name: 'RELIC RECOVERY' },
+  { id: '2016-2017', name: 'VELOCITY VORTEX' },
+  { id: '2015-2016', name: 'RES-Q' },
+  { id: '2014-2015', name: 'CASCADE EFFECT' },
+  { id: '2013-2014', name: 'BLOCK PARTY!' },
+  { id: '2012-2013', name: 'RING IT UP!' },
+];
+const SEASON_IDS = new Set(FTC_SEASONS.map((s) => s.id));
+/** "2019–2020 SKYSTONE". */
+export const seasonLabel = (id: string) => `${id.replace('-', '–')} ${FTC_SEASONS.find((s) => s.id === id)?.name ?? ''}`.trim();
+
 /** A personal alumni PIN: digits only, chosen by the person. */
 export const PIN_MIN = 6;
 export const PIN_MAX = 12;
@@ -57,6 +82,14 @@ export const ProfileSchema = z.object({
   name: NameSchema,
   gradYear: year,
   teamYears: optText(40),
+  /** Years in FIRST LEGO League, free text (optional). */
+  fllYears: optText(40),
+  /** FTC seasons they were on the team, newest first (optional). */
+  seasons: z
+    .array(z.string().refine((id) => SEASON_IDS.has(id), 'Unknown season.'))
+    .max(FTC_SEASONS.length)
+    .nullish()
+    .transform((list) => FTC_SEASONS.map((s) => s.id).filter((id) => (list ?? []).includes(id))),
   teamRoles: optText(200),
   message: optText(1000),
 });

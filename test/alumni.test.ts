@@ -87,6 +87,13 @@ describe('alumni routes', () => {
     expect((await a('/api/roster')).status).toBe(401);
 
     await a('/api/alumni/me', { method: 'PATCH', body: { teamYears: '2018-2022', teamRoles: 'Drive coach, CAD', message: 'Keep a notebook!' } });
+    // Seasons (any order in, newest first out), FLL years; all optional, and a patch without seasons keeps them.
+    expect((await a('/api/alumni/me', { method: 'PATCH', body: { seasons: ['2019-2020', '2021-2022', '2020-2021'], fllYears: '2014-2017' } })).body.person)
+      .toMatchObject({ seasons: ['2021-2022', '2020-2021', '2019-2020'], fllYears: '2014-2017' });
+    expect((await a('/api/alumni/me', { method: 'PATCH', body: { message: 'Keep a notebook! Really.' } })).body.person.seasons).toHaveLength(3);
+    expect((await a('/api/alumni/me', { method: 'PATCH', body: { seasons: ['1999-2000'] } })).status).toBe(400);
+    expect((await a('/api/alumni/me', { method: 'PATCH', body: { seasons: [], fllYears: '' } })).body.person).toMatchObject({ seasons: [], fllYears: null });
+    await a('/api/alumni/me', { method: 'PATCH', body: { seasons: ['2018-2019'], message: 'Keep a notebook!' } });
     for (const item of [
       { kind: 'school', title: 'Mechanical engineering', place: 'WVU', startYear: 2022, endYear: 2026 },
       { kind: 'school', title: 'Robotics MS', place: 'CMU', startYear: 2026 },

@@ -97,7 +97,7 @@ export const AuthPluginSchema = z.discriminatedUnion('type', [
     codeSecret: secretName.default('JOIN_CODE'),
     /** Mentors type this PIN on a joined phone to open the admin pages (roster, QR labels). */
     mentorPinSecret: secretName.default('MENTOR_PIN'),
-    /** Former team members type this once at /alumni to add themselves, then set their own PIN (docs/alumni.md). */
+    /** Former team members type this once at /alumni/me to add themselves, then set their own PIN (docs/alumni.md). */
     alumniCodeSecret: secretName.default('ALUMNI_CODE'),
   }),
   z.object({ type: z.literal('band'), clientIdSecret: secretName.default('BAND_CLIENT_ID') }),
