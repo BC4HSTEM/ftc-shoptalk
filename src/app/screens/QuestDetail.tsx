@@ -452,12 +452,13 @@ function Garrett({ questId, ownsIt, run }: { questId: number; ownsIt: boolean; r
     <div className="garrett-plan">
       <p>
         <button type="button" onClick={() => void ask()} disabled={busy}>
-          {busy ? 'Garrett is thinking… (up to a minute)' : plan ? 'Ask Garrett again' : 'Plan with Garrett'}
+          {busy ? 'Garrett is thinking…' : plan ? 'Ask Garrett again' : 'Plan with Garrett'}
         </button>{' '}
         <small className="hint">
           {ownsIt ? 'Ideas for pieces to work on.' : 'Suggested tasks in plain words, with how to check each one, even if you don’t code.'}
         </small>
       </p>
+      {busy && <GarrettThinking />}
       {error && <p className="error">{error}</p>}
       {plan?.mentorTips && !ownsIt && <p className="hint"><strong>Tip:</strong> {plan.mentorTips}</p>}
       {plan && (
@@ -505,6 +506,35 @@ function Garrett({ questId, ownsIt, run }: { questId: number; ownsIt: boolean; r
           ))}
         </ol>
       )}
+    </div>
+  );
+}
+
+const THINKING_STEPS = [
+  'Reading the quest’s problem and Done when…',
+  'Looking through the robot code for the files involved…',
+  'Splitting it into pieces one student can do…',
+  'Writing how to check each one, in plain words…',
+  'Thinking of good questions to ask…',
+  'Almost there…',
+];
+
+/** Shown while Garrett plans (often 20–60 s), so nobody wonders whether anything is happening. */
+function GarrettThinking() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const step = THINKING_STEPS[Math.min(Math.floor(seconds / 8), THINKING_STEPS.length - 1)];
+  return (
+    <div className="garrett-thinking" role="status" aria-live="polite">
+      <span className="garrett-carrot" aria-hidden="true">🥕</span>
+      <div>
+        <strong>Garrett is thinking<span className="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></strong>
+        <p>{step}</p>
+        <small className="hint">{seconds} s · this usually takes under a minute</small>
+      </div>
     </div>
   );
 }
