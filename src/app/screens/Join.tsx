@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { errorText, joinTeam, type PublicConfig } from '../api';
+import { navigate } from '../router';
 
 /** First screen on a new phone: type the team's join code once. */
 export function Join({ config, onJoined }: { config: PublicConfig; onJoined: () => void }) {
@@ -49,6 +50,9 @@ export function Join({ config, onJoined }: { config: PublicConfig; onJoined: () 
       </form>
       {error && <p className="error">{error}</p>}
       <p className="note">Don't have the code? Ask a mentor. Please don't post it in public places.</p>
+      <p className="note">
+        Were you on the team before? <button className="link" onClick={() => navigate('/alumni')}>Alumni, come in here</button>
+      </p>
     </main>
   );
 }
