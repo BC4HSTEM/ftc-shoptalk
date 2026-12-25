@@ -9,7 +9,7 @@ import { draftPrompt, draftSource, parseDraft, unsupportedNumbers } from '../sha
 type Env = { DB: D1Database; AI?: Ai };
 
 /** The model's text, whichever answer shape it uses. */
-function answerText(r: unknown): string {
+export function answerText(r: unknown): string {
   const o = r as { response?: unknown; choices?: { message?: { content?: string } }[]; output?: { type?: string; content?: { text?: string }[] }[] };
   if (typeof o?.response === 'string') return o.response;
   if (o?.response && typeof o.response === 'object') return JSON.stringify(o.response);

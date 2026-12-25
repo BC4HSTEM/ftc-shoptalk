@@ -24,8 +24,18 @@ passed.
 
 | Who | Can |
 |---|---|
-| Mentor (mentor PIN) | post team challenges; split them into tasks; approve or decline proposals; finish or archive quests; line quests up in a series |
-| Student (their own PIN) | accept a team quest in a role; claim a task; propose a team challenge; start a side quest |
+| Mentor (mentor PIN) | post team challenges; split them into tasks (Garrett can suggest a split); approve or decline proposals; finish or archive quests; line quests up in a series |
+| Student (their own PIN) | accept a team quest in a role; claim a task, or add their own (it's theirs at once); fix the files on their task; propose a team challenge; start a side quest |
+
+**A task never stops a quest.** Students don't wait for a mentor's breakdown: on an open team challenge they add the
+piece they're about to do, and it's claimed for them with its own branch. A task's coder can add or change its files
+once they know them; only a planner (a mentor, or the owner of a side quest) changes its status.
+
+**Plan with Garrett.** On the quest page, Garrett (Workers AI, when the team's summarizer is on) suggests 2–5 tasks in
+plain words. Each one says why, the steps, how a mentor who doesn't code can see it worked, and questions to ask the
+student. Files are guesses from the public repo's file names (GitHub's API; Garrett plans without them if GitHub
+doesn't answer), and any name not in the repo is dropped. Only the quest's words, its task titles and file names are
+sent: no names, notes or code. Nothing is saved until someone taps "Add this task".
 
 **Who's at the keyboard.** Dev computers are shared, so a student types their personal PIN to sign in as themselves on
 that computer. It lasts 12 hours, or until they lock it or someone else signs in. Mentors give out PINs on the roster
@@ -70,7 +80,11 @@ records who committed.
 Mentor bots use `bots/mentors/<robot>/…`. Quest and task branches are in separate folders on purpose: git can't have a
 branch `x` and a branch `x/y` at the same time.
 
-**Not trampling each other.** Each task lists the files it expects to change. If two unfinished tasks on the same robot
+**Quest branches make themselves.** The season repo's Action asks `GET /api/ingest/quest-branches` (ingest token)
+every 15 minutes and makes any missing quest branch from its robot's main. The quest page still shows the one-line
+command, for when someone is waiting.
+
+**Not trampling each other.** Each task can list the files it expects to change (optional: often nobody knows yet). If two unfinished tasks on the same robot
 list the same file, the quest page shows it before anyone starts, so the team can split the work differently or agree
 who goes first.
 
@@ -83,7 +97,7 @@ who goes first.
 | Q2 | GitHub moves the steps: branch pushed, PR opened, CI green, reviewed, merged. A check on PRs from `self/` branches into team branches | done (see below) |
 | Q3 | Quest companion on the dev computers: `./gradlew quest` checks with Garrett the Carrot as guide (`GET /api/quests/for-branch`), then SourceTree and Android Studio one-click actions, AI coach through the team Claude account's CLI (`claude -p`, read-only) | |
 | Q4 | Profiles: personal themes (Pit Crew, Studio, Garden, Hive), carrots, badges, skill tree; quests linked to notebook entries | |
-| Q5 | AI drafts the task split and checks from a mentor's PARTY prose; the mentor edits and posts | |
+| Q5 | AI drafts the task split and checks from a mentor's PARTY prose; the mentor edits and posts | started: Plan with Garrett |
 
 ## GitHub moves the steps (Q2)
 

@@ -13,11 +13,12 @@ import {
   type Actor,
   MemberSchema,
   MentorQuestPatchSchema,
+  mayAddTask,
   mayClaim,
   mayEdit,
+  mayEditTask,
   mayJoin,
   mayMergeToTeam,
-  mayPlanTasks,
   mayPropose,
   mayRelease,
   NewQuestSchema,
@@ -39,6 +40,7 @@ import {
   uniqueSlug,
 } from '../shared/quest';
 import { questEvents } from './questEvents';
+import type { Planner } from './questplan';
 
 type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who } };
 type C = Context<AppEnv>;
@@ -97,6 +99,8 @@ export function registerQuestRoutes(
   app: Hono<AppEnv>,
   robots: readonly (RobotRef & { name?: string; branchRoot?: string })[],
   branchTemplate?: string,
+  /** "Plan with Garrett": built per request, since the AI binding lives on the request's env. */
+  planner?: (c: C) => Planner,
 ) {
   const robotFor = (id: string) => {
     const rid = resolveRobotId(id, robots);
@@ -328,30 +332,63 @@ export function registerQuestRoutes(
   app.post('/api/quests/:id/tasks', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));
     if (!q) return notFound(c);
-    const may = mayPlanTasks(actorOf(c), q);
+    const actor = actorOf(c);
+    const may = mayAddTask(actor, q);
     if (!may.ok) return fail(c, may.status, may.error);
     const parsed = NewTaskSchema.safeParse(await body(c));
     if (!parsed.success) return invalid(c, parsed.error);
     const t = parsed.data;
     const { results: taken } = await c.env.DB.prepare('SELECT slug FROM quest_tasks WHERE quest_id = ?').bind(q.id).all<{ slug: string }>();
     const slug = uniqueSlug(slugify(t.title, 30), new Set(taken.map((x) => x.slug)));
-    const row = await c.env.DB.prepare('INSERT INTO quest_tasks (quest_id, title, slug, details, files) VALUES (?, ?, ?, ?, ?) RETURNING id')
-      .bind(q.id, t.title, slug, t.details ?? null, JSON.stringify([...new Set(t.files)]))
+    // A student's own task is theirs at once: they add it because they are about to start it.
+    const coder = may.selfClaim ? actor.personId : null;
+    const row = await c.env.DB.prepare('INSERT INTO quest_tasks (quest_id, title, slug, details, files, coder_id, status) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(q.id, t.title, slug, t.details ?? null, JSON.stringify([...new Set(t.files)]), coder, coder ? 'claimed' : 'open')
       .first<{ id: number }>();
+    if (coder) {
+      await c.env.DB.prepare("INSERT OR IGNORE INTO quest_members (quest_id, person_id, role) VALUES (?, ?, 'coder')").bind(q.id, coder).run();
+    }
     const robot = robotFor(q.robotId) ?? { id: q.robotId };
-    return c.json({ ok: true, id: row!.id, slug, branch: taskBranch(robot, q.slug, slug, branchTemplate) }, 201);
+    return c.json({ ok: true, id: row!.id, slug, claimed: Boolean(coder), branch: taskBranch(robot, q.slug, slug, branchTemplate) }, 201);
+  });
+
+  /**
+   * Suggested tasks from Garrett, for a mentor (who may not code) or a student to add with one tap. Nothing is saved:
+   * the suggestions come back to the page, and adding one is an ordinary POST /tasks.
+   */
+  app.post('/api/quests/:id/plan', async (c) => {
+    const q = await loadQuest(c, Number(c.req.param('id')));
+    if (!q) return notFound(c);
+    const may = mayAddTask(actorOf(c), q);
+    if (!may.ok) return fail(c, may.status, may.error);
+    if (!planner) return fail(c, 409, 'Garrett is not set up for this team.');
+    const robot = robotFor(q.robotId) ?? { id: q.robotId };
+    const { results } = await c.env.DB.prepare('SELECT title FROM quest_tasks WHERE quest_id = ? ORDER BY id').bind(q.id).all<{ title: string }>();
+    const plan = await planner(c)(
+      {
+        robotName: ('name' in robot && robot.name) || q.robotId,
+        title: q.title,
+        problem: q.problem,
+        plan: q.plan,
+        doneWhen: q.doneWhen,
+        existingTasks: results.map((r) => r.title),
+      },
+      questBase(robot, branchTemplate),
+    );
+    if ('error' in plan) return fail(c, 409, plan.error);
+    return c.json({ ok: true, ...plan });
   });
 
   app.patch('/api/quests/:id/tasks/:taskId', async (c) => {
     const q = await loadQuest(c, Number(c.req.param('id')));
     if (!q) return notFound(c);
-    const may = mayPlanTasks(actorOf(c), q);
-    if (!may.ok) return fail(c, may.status, may.error);
     const task = await loadTask(c, q.id, Number(c.req.param('taskId')));
     if (!task) return fail(c, 404, 'No such task on this quest.');
     const parsed = TaskPatchSchema.safeParse(await body(c));
     if (!parsed.success) return invalid(c, parsed.error);
     const p = parsed.data;
+    const may = mayEditTask(actorOf(c), q, task, p);
+    if (!may.ok) return fail(c, may.status, may.error);
     await c.env.DB.prepare(
       `UPDATE quest_tasks SET title = COALESCE(?, title), details = COALESCE(?, details), files = COALESCE(?, files),
          status = COALESCE(?, status), updated_at = ? WHERE id = ?`,

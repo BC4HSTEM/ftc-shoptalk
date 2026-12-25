@@ -5,6 +5,7 @@ import type { Overlap, QuestKind, QuestRole, QuestStatus, TaskStatus } from '../
 import type { QuestEvent } from '../shared/questEvents';
 import type { MemberProfile as MP, LeaveReason as LR } from '../shared/members';
 import type { AlumniPerson as AP, AlumniStatus as AS, ItemInput as II } from '../shared/alumni';
+import type { Suggestion } from '../shared/questplan';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
@@ -199,6 +200,7 @@ export const proposeQuest = (id: number) => api(`/api/quests/${id}/propose`, { m
 export const joinQuest = (id: number, role: QuestRole) => api(`/api/quests/${id}/members`, { body: { role } });
 export const leaveQuest = (id: number, role: QuestRole) => api(`/api/quests/${id}/members/${role}`, { method: 'DELETE' });
 export const addTask = (id: number, t: { title: string; details?: string; files: string[] }) => api(`/api/quests/${id}/tasks`, { body: t });
+export const planQuest = (id: number) => api<{ tasks: Suggestion[]; mentorTips?: string }>(`/api/quests/${id}/plan`, { body: {} });
 export const editTask = (id: number, taskId: number, patch: Partial<Pick<QuestTask, 'title' | 'files' | 'status'>> & { details?: string }) =>
   api(`/api/quests/${id}/tasks/${taskId}`, { method: 'PATCH', body: patch });
 export const claimTask = (id: number, taskId: number) => api<{ branch: string; base: string }>(`/api/quests/${id}/tasks/${taskId}/claim`, { method: 'POST', body: {} });
