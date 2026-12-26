@@ -38,6 +38,9 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
       <button className="quest-entry" onClick={() => navigate('/quests')}>
         <strong>Quests</strong> <span>coding challenges, the PARTY way{me.person ? ` · ${me.person.name}` : ''}</span>
       </button>
+      <button className="points-entry" onClick={() => navigate('/points')}>
+        <strong>🥕 Points</strong> <span>{me.person ? `${me.person.name}'s level, badges and what to try next` : 'your level, badges and what to try next'}</span>
+      </button>
       <nav className="links">
         <button className="link" onClick={() => navigate('/today')}>Today's notes</button>
         <button className="link" onClick={() => navigate('/notebook')}>Notebook</button>

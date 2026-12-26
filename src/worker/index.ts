@@ -24,6 +24,7 @@ import { makePlanner } from './questplan';
 import { questBase, questBranch } from '../shared/quest';
 import { registerAlumniRoutes } from './alumni';
 import { registerMemberRoutes } from './members';
+import { registerPointsRoutes } from './points';
 import { questGithub } from './questEvents';
 import { GithubEventSchema, SideQuestAskSchema } from '../shared/questEvents';
 
@@ -141,11 +142,11 @@ app.post('/api/ingest/commits', async (c) => {
   if (rows.length) {
     const insert = c.env.DB.prepare(
       `INSERT OR IGNORE INTO commits
-         (sha, repo, branch, robot_id, subsystem_id, area, step_id, summary, sections, author, committed_at, session_date, season, url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (sha, repo, branch, robot_id, subsystem_id, area, step_id, summary, sections, author, login, committed_at, session_date, season, url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const results = await c.env.DB.batch(
-      rows.map((r) => insert.bind(r.sha, r.repo, r.branch, r.robot_id, r.subsystem_id, r.area, r.step_id, r.summary, r.sections, r.author, r.committed_at, r.session_date, r.season, r.url)),
+      rows.map((r) => insert.bind(r.sha, r.repo, r.branch, r.robot_id, r.subsystem_id, r.area, r.step_id, r.summary, r.sections, r.author, r.login, r.committed_at, r.session_date, r.season, r.url)),
     );
     stored = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
   }
@@ -267,6 +268,12 @@ registerQuestRoutes(app, config.robots, config.quest.branchRoot, (c) =>
 
 // Team member profiles (docs/team.md): joined devices; /api/admin/members/* is mentors only.
 registerMemberRoutes(app);
+
+// Team points (docs/points.md): progress for each person, totals by robot and topic; /api/public/points has no names.
+registerPointsRoutes(app, {
+  steps: config.process.steps,
+  currentSeason: () => seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id,
+});
 
 // Alumni (docs/alumni.md): /api/alumni/* passes the middleware above; /api/admin/alumni/* is mentors only.
 registerAlumniRoutes(app, {

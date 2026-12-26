@@ -105,6 +105,8 @@ If someone pastes a real URL or key into the config, the check refuses it.
 4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos, a short video or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
+**🥕 Points** on the home screen show each person's progress: points, a level, badges and what to try next, plus the team's totals by robot and topic. There's no leaderboard. See [docs/points.md](docs/points.md).
+
 ## Practice listener to the team's Google Doc
 On a mentor-unlocked laptop or iPad, **Listen** turns practice into text every two minutes, on the device. To skip copying it out, each piece can also go to one Google Doc in the team Drive, under a heading for the day. A free Google Apps Script in the team's Google account writes the doc. ShopTalk keeps its address and token as Worker secrets (`LISTEN_DOC_URL`, `LISTEN_DOC_TOKEN`), so the device never sees them. Setup steps are at the top of [docs/listen-to-doc.gs](docs/listen-to-doc.gs). Without the secrets, the text stays on the device. Pieces that can't be sent (no Wi-Fi, mentor mode ended) wait on the device and go out later.
 
