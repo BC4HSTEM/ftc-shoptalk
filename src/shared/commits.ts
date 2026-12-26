@@ -19,8 +19,15 @@ export const IncomingCommitSchema = z.object({
   sha: z.string().regex(/^[0-9a-f]{7,64}$/),
   message: z.string().min(1).max(20_000),
   author: z.string().trim().min(1).max(100),
-  /** The GitHub account that made the commit, when GitHub knows it (the push event's author.username). */
-  login: z.string().regex(GITHUB_LOGIN).nullish(),
+  /**
+   * The GitHub account that made the commit, when GitHub knows it (the push event's author.username). Anything that
+   * isn't a plain username (github-actions[bot], some old accounts) is ignored, never a reason to refuse the batch.
+   */
+  login: z
+    .string()
+    .max(100)
+    .nullish()
+    .transform((v) => (v && GITHUB_LOGIN.test(v) ? v : null)),
   timestamp: z.iso.datetime({ offset: true }),
   url: z.url().optional(),
 });
@@ -29,7 +36,7 @@ export const IngestSchema = z.object({
   branch: z.string().min(1).max(255),
   commits: z.array(IncomingCommitSchema).max(500),
 });
-export type IncomingCommit = z.infer<typeof IncomingCommitSchema>;
+export type IncomingCommit = z.input<typeof IncomingCommitSchema>;
 
 export type CommitSections = Partial<Record<'problem' | 'did' | 'result' | 'next' | 'rootCause', string>>;
 
