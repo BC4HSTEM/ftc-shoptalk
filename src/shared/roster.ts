@@ -23,10 +23,18 @@ const name = z
   .max(30, 'Keep it to 30 characters: a first name or nickname')
   .regex(/^[\p{L}][\p{L}\p{M} .'’-]*\d?$/u, 'Use a first name or nickname (letters, spaces, dashes; one digit at the end is OK, e.g. "Sam 2")');
 
+/** A GitHub username: letters, digits and single dashes, up to 39 characters; '' clears it. */
+export const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const githubLogin = z
+  .string()
+  .trim()
+  .transform((s) => s.replace(/^@/, ''))
+  .refine((s) => s === '' || GITHUB_LOGIN.test(s), 'Type their GitHub username, e.g. rae-bc4h (letters, digits and dashes)');
+
 export const NewPersonSchema = z.object({ name, role: z.enum(ROLES).default('student') });
 export const PersonPatchSchema = z
-  .object({ name, role: z.enum(ROLES), active: z.boolean(), areas: z.array(z.enum(AREAS)) })
+  .object({ name, role: z.enum(ROLES), active: z.boolean(), areas: z.array(z.enum(AREAS)), githubLogin })
   .partial()
-  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active, areas');
+  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active, areas, githubLogin');
 
 export const issues = (e: z.ZodError) => e.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message));

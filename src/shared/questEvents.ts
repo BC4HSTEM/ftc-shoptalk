@@ -142,7 +142,19 @@ export type QuestEvent = {
   login: string | null;
   url: string | null;
   createdAt: string;
+  /** On a task: the student coding it, and the GitHub username a mentor saved for them (null: not set). */
+  coderName?: string | null;
+  coderLogin?: string | null;
 };
+
+/**
+ * Work on a student's task branch from a GitHub account that isn't theirs: a push, or opening a pull request. Merges,
+ * reviews and checks are left out, since a mentor or GitHub does those. Needs the student's username on the roster.
+ */
+export function wrongAccount(e: Pick<QuestEvent, 'event' | 'action' | 'login' | 'coderLogin'>): boolean {
+  const work = e.event === 'push' || (e.event === 'pr' && e.action !== 'closed');
+  return Boolean(work && e.login && e.coderLogin && e.login.toLowerCase() !== e.coderLogin.toLowerCase());
+}
 
 /** One line for the quest page, e.g. "Pull request #12 merged". */
 export function describeEvent(e: Pick<QuestEvent, 'event' | 'action' | 'state' | 'merged' | 'prNumber' | 'commits' | 'created'>): string {

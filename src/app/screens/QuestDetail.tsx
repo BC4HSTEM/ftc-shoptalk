@@ -20,7 +20,7 @@ import {
 } from '../api';
 import { BranchName, CodeBlock, KeyboardBar, signInHere, StatusPill, StepTile } from '../components/QuestBits';
 import { navigate } from '../router';
-import { describeEvent, eventTone, type QuestEvent } from '../../shared/questEvents';
+import { describeEvent, eventTone, wrongAccount, type QuestEvent } from '../../shared/questEvents';
 import { suggestionDetails, type Suggestion } from '../../shared/questplan';
 import { QUEST_ROLES, ROLE_HINTS, roleLabel, TASK_STATUSES, type QuestRole, type TaskStatus } from '../../shared/quest';
 
@@ -547,6 +547,9 @@ function EventList({ events }: { events: QuestEvent[] }) {
       {events.map((e) => (
         <li key={e.id} className={`event-${eventTone(e)}`}>
           {e.url ? <a href={e.url} target="_blank" rel="noreferrer">{describeEvent(e)}</a> : describeEvent(e)}
+          {wrongAccount(e) && (
+            <strong className="wrong-account"> · from GitHub account {e.login}, not {e.coderName}’s ({e.coderLogin})</strong>
+          )}
           <small>
             {e.login ? ` · ${e.login}` : ''} · {new Date(e.createdAt.replace(' ', 'T') + (e.createdAt.endsWith('Z') ? '' : 'Z')).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           </small>
