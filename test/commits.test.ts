@@ -100,3 +100,13 @@ describe('commitToRow', () => {
     expect(commitToRow({ ...commit, message: 'wip' }, 'r/x', 'main', config)).toMatchObject({ ok: false, reason: 'not a PARTY commit' });
   });
 });
+
+describe('commit login', () => {
+  it('keeps a plain GitHub username and ignores anything else, without refusing the batch', async () => {
+    const { IngestSchema } = await import('../src/shared/commits');
+    const commit = (login: unknown) => ({ sha: 'abcdef1', message: 'R(intake): x', author: 'A', timestamp: '2026-12-26T00:00:00Z', login });
+    const r = IngestSchema.safeParse({ repo: 'a/b', branch: 'main', commits: [commit('ada-bc4h'), commit('github-actions[bot]'), commit('old--name-'), commit(null), commit(undefined)] });
+    expect(r.success).toBe(true);
+    expect(r.data?.commits.map((c) => c.login)).toEqual(['ada-bc4h', null, null, null, null]);
+  });
+});
