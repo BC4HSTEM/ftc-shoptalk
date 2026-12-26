@@ -626,25 +626,43 @@ describe('photos and videos', () => {
 });
 
 describe('personal PINs for some mentor areas', () => {
-  it('a mentor gives a team member a PIN that opens only the areas ticked for them', async () => {
+  it('students sign in with the starting PIN once, choose their own, and it opens only the areas ticked for them', async () => {
     const m = await mentorPhone();
     const lee = (await m('/api/admin/roster', { body: { name: 'Lee' } })).body.person;
     const s = phone('10.0.0.61');
     await s('/api/join', { body: { code: JOIN } });
 
-    // Only mentors hand out PINs and areas.
-    expect((await s(`/api/admin/roster/${lee.id}/pin`, { method: 'POST' })).status).toBe(403);
-    const pin = (await m(`/api/admin/roster/${lee.id}/pin`, { method: 'POST' })).body.pin as string;
-    expect(pin).toMatch(/^\d{6}$/);
+    // No starting PIN yet: first sign-ins wait for a mentor.
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209' } })).status).toBe(503);
+    // Only mentors see or set the starting PIN, and it must be 6 digits; it is never sent back.
+    expect((await s('/api/admin/starting-pin', { method: 'PUT', body: { pin: '864209' } })).status).toBe(403);
+    expect((await m('/api/admin/starting-pin', { method: 'PUT', body: { pin: '12' } })).status).toBe(400);
+    expect((await m('/api/admin/starting-pin')).body).toEqual({ ok: true, set: false });
+    expect((await m('/api/admin/starting-pin', { method: 'PUT', body: { pin: '864209' } })).body).toEqual({ ok: true, set: true });
+    expect(JSON.stringify((await m('/api/admin/starting-pin')).body)).not.toContain('864209');
+
+    // First time: the starting PIN only asks for a PIN of their own; it signs no one in.
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '000000' } })).status).toBe(401);
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209' } })).body).toEqual({ ok: true, needNewPin: true });
+    expect((await s('/api/me')).body.person).toBeNull();
+    for (const bad of ['123', '864209', '111111', '123456', '987654']) {
+      expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209', newPin: bad } })).status).toBe(400);
+    }
+    const own = await s('/api/signin', { body: { personId: lee.id, pin: '864209', newPin: '502718' } });
+    expect(own.body).toMatchObject({ ok: true, needNewPin: false });
+    expect((await s('/api/me')).body).toMatchObject({ role: 'member', areas: [], accessName: 'Lee' });
+    // Now the starting PIN no longer works for Lee; their own does.
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209' } })).status).toBe(401);
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '502718' } })).status).toBe(200);
+    // A PIN alone (no name) is only ever the mentor PIN.
+    expect((await s('/api/mentor', { body: { pin: '502718' } })).status).toBe(401);
+
+    // Mentors tick areas; the roster says whether they chose a PIN, never the PIN.
     expect((await m(`/api/admin/roster/${lee.id}`, { method: 'PATCH', body: { areas: ['nope'] } })).status).toBe(400);
     const patched = (await m(`/api/admin/roster/${lee.id}`, { method: 'PATCH', body: { areas: ['website'] } })).body.person;
     expect(patched).toMatchObject({ hasPin: true, areas: ['website'] });
-    expect(JSON.stringify(patched)).not.toContain(pin);
     // The everyday roster (for the name picker) says nothing about PINs.
     expect(JSON.stringify((await s('/api/roster')).body)).not.toContain('hasPin');
-
-    const unlocked = await s('/api/mentor', { body: { pin } });
-    expect(unlocked.body).toMatchObject({ ok: true, role: 'member', mentorUntil: null });
     expect((await s('/api/me')).body).toMatchObject({ role: 'member', areas: ['website'], accessName: 'Lee' });
 
     // Website area: publishing works. Everything else stays with mentors.
@@ -652,24 +670,20 @@ describe('personal PINs for some mentor areas', () => {
     await s('/api/captures', { body: c });
     expect((await s(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: true } })).status).toBe(200);
     expect((await s('/api/admin/export/canva.csv?season=2026-2027')).status).toBe(403);
-    for (const path of ['/api/admin/roster', '/api/admin/sessions']) expect((await s(path)).status).toBe(403);
+    for (const path of ['/api/admin/roster', '/api/admin/sessions', '/api/admin/starting-pin']) expect((await s(path)).status).toBe(403);
     expect((await s(`/api/admin/roster/${lee.id}`, { method: 'PATCH', body: { areas: ['website', 'canva'] } })).status).toBe(403);
 
-    // A mentor adds Canva: it works at once, no new PIN needed. Mentors see the phone as Lee's.
+    // A mentor adds Canva: it works at once. Mentors see the phone as Lee's.
     await m(`/api/admin/roster/${lee.id}`, { method: 'PATCH', body: { areas: ['website', 'canva'] } });
     expect((await s('/api/admin/export/canva.csv?season=2026-2027')).status).toBe(200);
     expect((await m('/api/admin/sessions')).body.sessions.some((x: { accessName: string | null }) => x.accessName === 'Lee')).toBe(true);
 
-    // A new PIN locks phones that used the old one, and the old PIN stops working.
-    const pin2 = (await m(`/api/admin/roster/${lee.id}/pin`, { method: 'POST' })).body.pin as string;
-    expect((await s('/api/me')).body.areas).toEqual([]);
-    if (pin2 !== pin) expect((await s('/api/mentor', { body: { pin } })).status).toBe(401);
-    expect((await s('/api/mentor', { body: { pin: pin2 } })).status).toBe(200);
-
-    // Removing the PIN locks it right away.
+    // Resetting to the starting PIN signs them out at once; their old PIN stops working and they choose again.
     await m(`/api/admin/roster/${lee.id}/pin`, { method: 'DELETE' });
     expect((await s('/api/me')).body.areas).toEqual([]);
     expect((await s(`/api/admin/captures/${c.id}/publish`, { method: 'PUT', body: { published: false } })).status).toBe(403);
     expect((await m('/api/admin/roster')).body.people.find((p: { id: number }) => p.id === lee.id).hasPin).toBe(false);
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '502718' } })).status).toBe(401);
+    expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209' } })).body).toEqual({ ok: true, needNewPin: true });
   });
 });

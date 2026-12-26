@@ -11,6 +11,7 @@ import { Join } from './screens/Join';
 import { Listen } from './screens/Listen';
 import { MechanismDetails } from './screens/MechanismDetails';
 import { MentorUnlock } from './screens/MentorUnlock';
+import { PersonSignIn } from './screens/PersonSignIn';
 import { Measure } from './screens/Measure';
 import { NewEntry } from './screens/NewEntry';
 import { Notebook } from './screens/Notebook';
@@ -69,12 +70,12 @@ export function App() {
     if (second && /^\d+$/.test(second)) return <QuestDetail id={Number(second)} config={config} me={me} onMeChanged={onMeChanged} />;
     return <Quests config={config} me={me} onMeChanged={onMeChanged} />;
   }
-  // Anyone with a PIN: the mentor PIN, or the personal PIN a mentor gave them (signs them in; may open some areas).
+  // A student taps their name and types their PIN (signs them in; may open some areas). Mentors can use the mentor PIN.
   // ?back=/quests/3 returns there afterwards (only paths on this site).
   if (first === 'unlock') {
     const back = new URLSearchParams(location.search).get('back');
     const to = back && back.startsWith('/') && !back.startsWith('//') ? back : '/notebook';
-    return <MentorUnlock personal onUnlocked={() => void refreshMe().then(() => navigate(to))} />;
+    return <PersonSignIn onSignedIn={() => void refreshMe().then(() => navigate(to))} />;
   }
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;

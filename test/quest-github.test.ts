@@ -91,11 +91,11 @@ afterAll(() => proxy?.dispose());
 
 function device(ip: string) {
   let cookie = '';
-  return async (path: string, body?: unknown) => {
+  return async (path: string, body?: unknown, method?: string) => {
     const res = await app.request(
       path,
       {
-        method: body === undefined ? 'GET' : 'POST',
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
         headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(cookie ? { cookie } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       },
@@ -156,10 +156,10 @@ describe('GitHub events on quest branches', () => {
     await m('/api/join', { code: JOIN });
     await m('/api/mentor', { pin: PIN });
     const rae = (await m('/api/admin/roster', { name: 'Rae' })).body.person.id;
-    const pin = (await m(`/api/admin/roster/${rae}/pin`, {})).body.pin;
+    await m('/api/admin/starting-pin', { pin: '864209' }, 'PUT');
     const pc = device('10.2.0.20');
     await pc('/api/join', { code: JOIN });
-    await pc('/api/mentor', { pin });
+    await pc('/api/signin', { personId: rae, pin: '864209', newPin: '271828' });
     const side = (await pc('/api/quests', { kind: 'self', robotId: 'orange', title: 'LED colors', problem: 'Lights could show the ball count.', doneWhen: 'Green at 3 balls.' })).body;
     expect(side.branch).toBe('bots/orange/self/led-colors');
 

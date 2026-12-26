@@ -115,14 +115,18 @@ describe('quest tasks without waiting on a mentor', () => {
     const m = device('10.2.0.9');
     await m('/api/join', { body: { code: JOIN } });
     await m('/api/mentor', { body: { pin: PIN } });
+    await m('/api/admin/starting-pin', { method: 'PUT', body: { pin: '864209' } });
+    const first = device('10.2.0.99');
+    await first('/api/join', { body: { code: JOIN } });
     const people: Record<string, { id: number; pin: string }> = {};
     for (const name of ['Ivy', 'Jo']) {
       const id = (await m('/api/admin/roster', { body: { name } })).body.person.id as number;
-      people[name] = { id, pin: (await m(`/api/admin/roster/${id}/pin`, { body: {} })).body.pin };
+      people[name] = { id, pin: String(271828 + id) };
+      await first('/api/signin', { body: { personId: id, pin: '864209', newPin: people[name].pin } });
     }
     const pc = device('10.2.0.20');
     await pc('/api/join', { body: { code: JOIN } });
-    const sitDown = (name: string) => pc('/api/mentor', { body: { pin: people[name].pin } });
+    const sitDown = (name: string) => pc('/api/signin', { body: { personId: people[name].id, pin: people[name].pin } });
 
     const q = (await m('/api/quests', { body: { robotId: 'orange', title: 'Intake wheels', problem: 'Pieces bounce off the intake.', doneWhen: 'It picks up 9 of 10 pieces.' } })).body.id;
 
