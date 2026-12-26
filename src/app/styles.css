@@ -399,3 +399,19 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .code-copy { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: #24324f; color: #c9d3e6; border: 1px solid #3a4a6b; border-radius: 6px; font-size: 0.8rem; cursor: pointer; }
 .code-copy:hover, .code-copy:focus-visible { color: #fff; border-color: #F9A773; }
 .quest-events .wrong-account { color: #ffb4a2; font-weight: 600; }
+
+/* Team points (/points) */
+.points-entry { width: 100%; margin-top: 10px; display: flex; gap: 10px; align-items: baseline; text-align: left; border-color: #4db583; border-width: 2px; }
+.points-entry strong { font-size: 1.05rem; }
+.points-entry span { color: #c9d3e6; font-size: 0.9rem; }
+.points-level { display: flex; gap: 16px; align-items: center; margin: 12px 0; }
+.points-big { font-size: 2.6rem; font-weight: 700; color: #f9a773; margin: 0; min-width: 3ch; }
+.points-next li { margin: 6px 0; }
+.points-plus { color: #4db583; font-weight: 600; }
+.points-badges { list-style: none; padding: 0; display: grid; gap: 6px; }
+.points-badges li { opacity: 0.7; }
+.points-badges li.earned { opacity: 1; font-weight: 600; }
+.points-bots { display: grid; gap: 10px; }
+.points-bot { border-left: 4px solid; padding: 4px 10px; }
+.points-bot p { margin: 4px 0; }
+.points-bot ul { margin: 4px 0; padding-left: 18px; }

@@ -26,6 +26,7 @@ import { Alumni } from './screens/Alumni';
 import { AlumniBoard } from './screens/AlumniBoard';
 import { AdminAlumni } from './screens/AdminAlumni';
 import { Team } from './screens/Team';
+import { Points } from './screens/Points';
 import { TeamMe } from './screens/TeamMe';
 import { AdminMembers } from './screens/AdminMembers';
 
@@ -58,6 +59,7 @@ export function App() {
   const second = rawSecond && first !== 'admin' && first !== 'game' && first !== 'quests' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
   if (first === 'capture' && second) return <Capture config={config} robotId={second} subsystemId={third} />;
   if (first === 'today') return <Today config={config} />;
+  if (first === 'points') return <Points config={config} me={me} />;
   // Team member profiles (docs/team.md): /team for the team, /team/me to edit your own with your PIN.
   if (first === 'team') return rawSecond === 'me' ? <TeamMe me={me} /> : <Team config={config} me={me} />;
   if (first === 'game') return second === 'reference' ? <GameReference config={config} /> : second === 'ask' ? <GameAsk /> : <Game config={config} me={me} />;

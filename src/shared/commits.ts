@@ -13,11 +13,14 @@ import { z } from 'zod';
 import type { ResolvedConfig } from './config/schema';
 import { sessionDate } from './capture';
 import { seasonFor } from './season';
+import { GITHUB_LOGIN } from './roster';
 
 export const IncomingCommitSchema = z.object({
   sha: z.string().regex(/^[0-9a-f]{7,64}$/),
   message: z.string().min(1).max(20_000),
   author: z.string().trim().min(1).max(100),
+  /** The GitHub account that made the commit, when GitHub knows it (the push event's author.username). */
+  login: z.string().regex(GITHUB_LOGIN).nullish(),
   timestamp: z.iso.datetime({ offset: true }),
   url: z.url().optional(),
 });
@@ -103,6 +106,7 @@ export type CommitRow = {
   summary: string;
   sections: string;
   author: string;
+  login: string | null;
   committed_at: string;
   session_date: string;
   season: string;
@@ -133,6 +137,7 @@ export function commitToRow(c: IncomingCommit, repo: string, branch: string, con
       summary: parsed.summary,
       sections: JSON.stringify(parsed.sections),
       author: c.author,
+      login: c.login ?? null,
       committed_at: c.timestamp,
       session_date: date,
       season: seasonFor(config, date).id,

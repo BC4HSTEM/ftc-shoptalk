@@ -23,7 +23,7 @@ jobs:
         run: |
           jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
             '{repo: $repo, branch: $branch,
-              commits: [.commits[]? | {sha: .id, message: .message, author: .author.name, timestamp: .timestamp, url: .url}]}' \
+              commits: [.commits[]? | {sha: .id, message: .message, author: .author.name, login: .author.username, timestamp: .timestamp, url: .url}]}' \
             "$GITHUB_EVENT_PATH" > payload.json
           if [ "$(jq '.commits | length' payload.json)" = 0 ]; then echo "No commits in this push."; exit 0; fi
           curl -sS --fail-with-body -X POST "$SHOPTALK_URL/api/ingest/commits" \

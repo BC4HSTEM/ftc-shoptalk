@@ -279,3 +279,10 @@ export const adminMemberPhotoOk = (id: number, ok: boolean) => api(`/api/admin/m
 export const adminRemoveMemberPhoto = (id: number) => api(`/api/admin/members/${id}/photo`, { method: 'DELETE' });
 export const adminMoveToAlumni = (id: number, reason: LR, gradYear: number | null) =>
   api<{ alumniId: number; name: string; pin: string }>(`/api/admin/members/${id}/to-alumni`, { body: { reason, gradYear } });
+
+// ---------------------------------------------------------------- team points (docs/points.md)
+
+export const myPoints = () => api<MyPointsReply>('/api/points/me');
+export const teamPoints = () => api<TeamPointsReply>('/api/points/team');
+type MyPointsReply = import('../shared/points').MyPoints;
+type TeamPointsReply = import('../shared/points').TeamPoints;
