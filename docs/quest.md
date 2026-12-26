@@ -43,6 +43,13 @@ student types the team's starting PIN (a mentor sets it on the roster page and t
 choose their own 6-digit PIN. A mentor can reset a student back to the starting PIN. A PIN with no mentor areas ticked
 just says who you are.
 
+**Whose GitHub account did the work.** Each student should have their own GitHub account (a plus address on the team
+Gmail, e.g. `ftc14169alpha+rae@gmail.com`, with "Keep my email address private" on). A mentor saves each student's
+GitHub username on the roster page (**Add GitHub username**). The quest page then marks any push to, or pull request
+opened from, a student's task branch by a different GitHub account: "from GitHub account …, not Rae's (…)". Merges,
+reviews and checks are not marked, since mentors and GitHub do those. A commit's author name and email are just text
+on the computer; the account that pushed or opened the pull request is what GitHub records.
+
 ### Roles on a quest
 
 Every role earns credit, and one person can hold several.

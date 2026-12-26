@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
-import { describeEvent, placeBranch, sideQuestCheck, taskOf, taskStatusAfter } from '../src/shared/questEvents';
+import { describeEvent, placeBranch, sideQuestCheck, taskOf, taskStatusAfter, wrongAccount } from '../src/shared/questEvents';
 
 const robots = [{ id: 'green' }, { id: 'orange' }, { id: 'mentors-green', branchRoot: 'bots/mentors/green' }];
 
@@ -56,6 +56,22 @@ describe('the side quest check', () => {
     expect(wait).toMatchObject({ applies: true, allowed: false });
     expect(wait.message).toMatch(/Propose to the team/);
     expect(sideQuestCheck(head, null, null)).toMatchObject({ applies: true, allowed: false });
+  });
+});
+
+describe('work from someone else\'s GitHub account', () => {
+  const base = { action: null, login: 'theo-x', coderLogin: 'Rae-BC4H' };
+  it('flags pushes and opened pull requests from an account that is not the coder\'s', () => {
+    expect(wrongAccount({ ...base, event: 'push' })).toBe(true);
+    expect(wrongAccount({ ...base, event: 'pr', action: 'opened' })).toBe(true);
+    expect(wrongAccount({ ...base, event: 'push', login: 'rae-bc4h' })).toBe(false); // case doesn't matter
+  });
+  it('leaves merges, reviews and checks alone, and needs both usernames', () => {
+    expect(wrongAccount({ ...base, event: 'pr', action: 'closed' })).toBe(false);
+    expect(wrongAccount({ ...base, event: 'review' })).toBe(false);
+    expect(wrongAccount({ ...base, event: 'checks' })).toBe(false);
+    expect(wrongAccount({ ...base, event: 'push', coderLogin: null })).toBe(false);
+    expect(wrongAccount({ ...base, event: 'push', login: null })).toBe(false);
   });
 });
 
@@ -149,6 +165,38 @@ describe('GitHub events on quest branches', () => {
       ['pr', true],
       ['push', true],
     ]);
+  });
+
+  it("the quest page knows the coder's GitHub account, so another account's push stands out", async () => {
+    const m = device('10.2.0.11');
+    await m('/api/join', { code: JOIN });
+    await m('/api/mentor', { pin: PIN });
+    const ana = (await m('/api/admin/roster', { name: 'Ana' })).body.person.id;
+    // Mentors save the username; bad ones and duplicates are refused; a leading @ is dropped.
+    expect((await m(`/api/admin/roster/${ana}`, { githubLogin: 'not a login!' }, 'PATCH')).status).toBe(400);
+    expect((await m(`/api/admin/roster/${ana}`, { githubLogin: '@ana-bc4h' }, 'PATCH')).body.person.githubLogin).toBe('ana-bc4h');
+    const other = (await m('/api/admin/roster', { name: 'Bo' })).body.person.id;
+    expect((await m(`/api/admin/roster/${other}`, { githubLogin: 'ANA-bc4h' }, 'PATCH')).status).toBe(409);
+    // The everyday roster doesn't carry it.
+    expect(JSON.stringify((await m('/api/roster')).body)).not.toContain('ana-bc4h');
+
+    await m('/api/admin/starting-pin', { pin: '864209' }, 'PUT');
+    const q = (await m('/api/quests', { robotId: 'green', title: 'Shooter speed', problem: 'Shots fall short.', doneWhen: 'Five in a row land.' })).body;
+    const task = (await m(`/api/quests/${q.id}/tasks`, { title: 'Read the flywheel speed' })).body;
+    const pc = device('10.2.0.21');
+    await pc('/api/join', { code: JOIN });
+    await pc('/api/signin', { personId: ana, pin: '864209', newPin: '502718' });
+    expect((await pc(`/api/quests/${q.id}/tasks/${task.id}/claim`, {})).status).toBe(200);
+
+    await event({ event: 'push', branch: task.branch, commits: 1, login: 'ana-bc4h' });
+    await event({ event: 'push', branch: task.branch, commits: 2, login: 'bo-codes' });
+    const [bo, own] = (await m(`/api/quests/${q.id}`)).body.events;
+    expect(bo).toMatchObject({ login: 'bo-codes', coderName: 'Ana', coderLogin: 'ana-bc4h' });
+    expect(wrongAccount(bo)).toBe(true);
+    expect(wrongAccount(own)).toBe(false);
+
+    // Clearing it stops the comparison.
+    expect((await m(`/api/admin/roster/${ana}`, { githubLogin: '' }, 'PATCH')).body.person.githubLogin).toBeNull();
   });
 
   it('the side quest check passes only after a mentor approves it for the team', async () => {

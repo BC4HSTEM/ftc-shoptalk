@@ -302,8 +302,13 @@ app.delete('/api/mentor', async (c) => {
 const ROSTER_COLS = "id, name, role, active = 1 AS active";
 const toPerson = (r: Record<string, unknown>): RosterPerson => ({ id: Number(r.id), name: String(r.name), role: r.role as RosterPerson['role'], active: Boolean(r.active) });
 /** Mentors also see who has a personal PIN and which areas it opens (never the PIN: only its hash is stored). */
-const ADMIN_ROSTER_COLS = `${ROSTER_COLS}, pin_hash IS NOT NULL AS hasPin, areas`;
-const toAdminPerson = (r: Record<string, unknown>) => ({ ...toPerson(r), hasPin: Boolean(r.hasPin), areas: cleanAreas(r.areas) });
+const ADMIN_ROSTER_COLS = `${ROSTER_COLS}, pin_hash IS NOT NULL AS hasPin, areas, github_login AS githubLogin`;
+const toAdminPerson = (r: Record<string, unknown>) => ({
+  ...toPerson(r),
+  hasPin: Boolean(r.hasPin),
+  areas: cleanAreas(r.areas),
+  githubLogin: typeof r.githubLogin === 'string' ? r.githubLogin : null,
+});
 
 /** Names to pick from on the capture screen: active people only. */
 app.get('/api/roster', async (c) => {
@@ -358,14 +363,24 @@ app.patch('/api/admin/roster/:id', async (c) => {
   const p = parsed.data;
   try {
     const row = await c.env.DB.prepare(
-      `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active), areas = COALESCE(?, areas)
+      `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active), areas = COALESCE(?, areas),
+              github_login = CASE WHEN ? THEN ? ELSE github_login END
        WHERE id = ? RETURNING ${ADMIN_ROSTER_COLS}`,
     )
-      .bind(p.name ?? null, p.role ?? null, p.active === undefined ? null : p.active ? 1 : 0, p.areas ? JSON.stringify(cleanAreas(p.areas)) : null, id)
+      .bind(
+        p.name ?? null,
+        p.role ?? null,
+        p.active === undefined ? null : p.active ? 1 : 0,
+        p.areas ? JSON.stringify(cleanAreas(p.areas)) : null,
+        p.githubLogin === undefined ? 0 : 1,
+        p.githubLogin || null,
+        id,
+      )
       .first();
     if (!row) return fail(c, { status: 404, error: 'No one with that id on the roster.' });
     return c.json({ ok: true, person: toAdminPerson(row) });
   } catch (e) {
+    if (String(e).includes('github_login')) return fail(c, { status: 409, error: `GitHub username ${p.githubLogin} is already on someone else's roster entry.` });
     if (String(e).includes('UNIQUE')) return fail(c, { status: 409, error: `"${p.name}" is already on the roster.` });
     throw e;
   }

@@ -71,6 +71,11 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
     setStarting('');
   }
 
+  function setGithub(p: AdminPerson) {
+    const next = prompt(`${p.name}'s GitHub username (blank to clear). The quest page warns when another account pushes to their task.`, p.githubLogin ?? '');
+    if (next !== null && next.trim() !== (p.githubLogin ?? '')) void run(() => updatePerson(p.id, { githubLogin: next.trim() }));
+  }
+
   function rename(p: AdminPerson) {
     const next = prompt(`New name for ${p.name}`, p.name)?.trim();
     if (next && next !== p.name) void run(() => updatePerson(p.id, { name: next }));
@@ -153,6 +158,7 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
                   </label>
                 ))}
                 <small>{p.hasPin ? 'Has their own PIN' : 'Not signed in yet: uses the starting PIN'}</small>
+                <button className="link" onClick={() => setGithub(p)}>{p.githubLogin ? `GitHub: ${p.githubLogin}` : 'Add GitHub username'}</button>
                 {p.hasPin && (
                   <button className="link" onClick={() => resetPin(p)}>Reset to starting PIN</button>
                 )}

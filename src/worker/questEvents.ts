@@ -85,8 +85,11 @@ export function questGithub(robots: readonly RobotBranchRef[], template?: string
 export async function questEvents(db: D1Database, questId: number, limit = 40): Promise<QuestEvent[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, task_id AS taskId, event, action, state, merged, pr_number AS prNumber, commits, created, login, url, created_at AS createdAt
-       FROM quest_events WHERE quest_id = ? ORDER BY id DESC LIMIT ?`,
+      // Who is coding the task, and their GitHub username, so the page can spot work from another account (wrongAccount).
+      `SELECT e.id, e.task_id AS taskId, e.event, e.action, e.state, e.merged, e.pr_number AS prNumber, e.commits, e.created, e.login, e.url,
+              e.created_at AS createdAt, r.name AS coderName, r.github_login AS coderLogin
+       FROM quest_events e LEFT JOIN quest_tasks t ON t.id = e.task_id LEFT JOIN roster r ON r.id = t.coder_id
+       WHERE e.quest_id = ? ORDER BY e.id DESC LIMIT ?`,
     )
     .bind(questId, limit)
     .all<QuestEvent>();

@@ -134,7 +134,7 @@ export const setAuthor = (p: Person | null) => (p ? localStorage.setItem(AUTHOR_
 
 // ---------------------------------------------------------------- mentors
 
-export type AdminPerson = RosterPerson & { hasPin: boolean; areas: Area[] };
+export type AdminPerson = RosterPerson & { hasPin: boolean; areas: Area[]; githubLogin: string | null };
 export type PhoneSession = {
   id: string; label: string | null; createdAt: string; lastSeen: string; mentorUntil: string | null;
   accessUntil: string | null; accessName: string | null; current: boolean;
@@ -142,7 +142,7 @@ export type PhoneSession = {
 
 export const adminRoster = () => api<{ people: AdminPerson[] }>('/api/admin/roster').then((r) => r.people);
 export const addPerson = (name: string, role: Role) => api<{ person: AdminPerson }>('/api/admin/roster', { body: { name, role } });
-export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active' | 'areas'>>) =>
+export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active' | 'areas'>> & { githubLogin?: string }) =>
   api<{ person: AdminPerson }>(`/api/admin/roster/${id}`, { method: 'PATCH', body: patch });
 /** Back to the team's starting PIN: they choose a new one next time they sign in. */
 export const resetPersonPin = (id: number) => api(`/api/admin/roster/${id}/pin`, { method: 'DELETE' });
