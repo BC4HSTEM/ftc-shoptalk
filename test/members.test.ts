@@ -50,12 +50,14 @@ describe('team member profiles', () => {
     await m('/api/join', { body: { code: JOIN } });
     await m('/api/mentor', { body: { pin: PIN } });
     const rae = (await m('/api/admin/roster', { body: { name: 'Rae' } })).body.person.id as number;
-    const raePin = (await m(`/api/admin/roster/${rae}/pin`, { body: {} })).body.pin as string;
+    await m('/api/admin/starting-pin', { method: 'PUT', body: { pin: '864209' } });
+    const raePin = '271828';
 
     const pc = browser('10.3.0.2');
     await pc('/api/join', { body: { code: JOIN } });
     expect((await pc('/api/members/me', { method: 'PATCH', body: { teamRole: 'Driver' } })).status).toBe(401);
-    await pc('/api/mentor', { body: { pin: raePin } });
+    expect((await pc('/api/signin', { body: { personId: rae, pin: '864209' } })).body).toMatchObject({ needNewPin: true });
+    await pc('/api/signin', { body: { personId: rae, pin: '864209', newPin: raePin } });
     expect((await pc('/api/members/me')).body.profile).toMatchObject({ name: 'Rae', status: null, items: [] });
 
     const saved = await pc('/api/members/me', { method: 'PATCH', body: { teamRole: 'Driver, CAD', seasons: ['2025-2026', '2026-2027'], fllYears: '2021-2023', futurePlans: 'Study engineering' } });
@@ -82,7 +84,7 @@ describe('team member profiles', () => {
     const moved = await m(`/api/admin/members/${rae}/to-alumni`, { body: { reason: 'moved', gradYear: 2028 } });
     expect(moved.body).toMatchObject({ ok: true, name: 'Rae', pin: expect.stringMatching(/^\d{6}$/) });
     expect((await pc('/api/me')).body.person).toBeNull(); // her PIN unlock ended
-    expect((await pc('/api/mentor', { body: { pin: raePin } })).status).toBe(401);
+    expect((await pc('/api/signin', { body: { personId: rae, pin: raePin } })).status).toBe(401);
     expect((await team('/api/members')).body.people).toEqual([]);
 
     const alum = (await m('/api/admin/alumni')).body.people.find((p: any) => p.name === 'Rae');

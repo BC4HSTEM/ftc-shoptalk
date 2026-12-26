@@ -6,7 +6,7 @@ import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
 import { isSessionDate, parseCapture, sessionDate } from '../shared/capture';
 import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '../shared/roster';
-import { join, lockMentor, newPin, personPinHash, sameSecret, SESSION_COOKIE, sha256, signOut, unlockMentor, whoIs, type Who } from './auth';
+import { join, lockMentor, PIN_DIGITS, SESSION_COOKIE, sha256, signIn, signOut, startingPinHash, unlockMentor, whoIs, type Who } from './auth';
 import { areaForAdminPath, cleanAreas } from '../shared/access';
 import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../shared/commits';
@@ -288,6 +288,12 @@ app.post('/api/mentor', async (c) => {
   const r = await unlockMentor(store(c), { token: token(c), typed: body?.pin, mentorPin: secret(c, joinCodePlugin?.mentorPinSecret), ip: ip(c) });
   return r.ok ? c.json({ ok: true, role: r.mentorUntil ? 'mentor' : 'member', mentorUntil: r.mentorUntil, accessUntil: r.accessUntil }) : fail(c, r);
 });
+/** A student: their name (roster id) and PIN → signed in as them. The first time, with the starting PIN, also `newPin`. */
+app.post('/api/signin', async (c) => {
+  const body = await readJson(c);
+  const r = await signIn(store(c), { token: token(c), personId: body?.personId, typed: body?.pin, newPin: body?.newPin, ip: ip(c) });
+  return r.ok ? c.json(r.needNewPin ? { ok: true, needNewPin: true } : { ok: true, needNewPin: false, accessUntil: r.accessUntil }) : fail(c, r);
+});
 app.delete('/api/mentor', async (c) => {
   await lockMentor(store(c), token(c));
   return c.json({ ok: true, role: 'member' });
@@ -365,33 +371,28 @@ app.patch('/api/admin/roster/:id', async (c) => {
   }
 });
 
-/**
- * Mentors: a new personal PIN for someone on the roster. It is shown this once (write it on paper); only its hash is
- * kept. Phones unlocked with their old PIN are locked again.
- */
-app.post('/api/admin/roster/:id/pin', async (c) => {
-  const id = Number(c.req.param('id'));
-  const person = await c.env.DB.prepare('SELECT id FROM roster WHERE id = ?').bind(id).first();
-  if (!person) return fail(c, { status: 404, error: 'No one with that id on the roster.' });
-  const mentorPin = secret(c, joinCodePlugin?.mentorPinSecret);
-  const { results: others } = await c.env.DB.prepare('SELECT id, pin_hash AS pinHash FROM roster WHERE pin_hash IS NOT NULL AND id <> ?')
-    .bind(id)
-    .all<{ id: number; pinHash: string }>();
-  // A PIN that is the mentor PIN or someone else's would open the wrong things: draw again.
-  let pin = newPin();
-  for (let tries = 0; ; tries++) {
-    const clash = (mentorPin && (await sameSecret(pin, mentorPin))) || (await Promise.all(others.map(async (o) => (await personPinHash(o.id, pin)) === o.pinHash))).some(Boolean);
-    if (!clash) break;
-    if (tries > 20) return fail(c, { status: 503, error: 'Could not draw a new PIN. Try again.' });
-    pin = newPin();
-  }
-  await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE roster SET pin_hash = ? WHERE id = ?').bind(await personPinHash(id, pin), id),
-    c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
-  ]);
-  return c.json({ ok: true, pin });
+/** Mentors: whether the team's starting PIN is set (never the PIN: only its hash is kept). */
+app.get('/api/admin/starting-pin', async (c) => {
+  const row = await c.env.DB.prepare("SELECT 1 FROM team_settings WHERE key = 'starting_pin_hash'").first();
+  return c.json({ ok: true, set: Boolean(row) });
 });
-/** Mentors: remove someone's personal PIN. Phones unlocked with it are locked right away. */
+/**
+ * Mentors: set or change the starting PIN that students type the first time, before choosing their own. Students who
+ * already chose theirs are not affected.
+ */
+app.put('/api/admin/starting-pin', async (c) => {
+  const body = await readJson(c);
+  const pin = typeof body?.pin === 'string' ? body.pin.trim() : '';
+  if (!new RegExp(`^\\d{${PIN_DIGITS}}$`).test(pin)) return fail(c, { status: 400, error: `The starting PIN must be ${PIN_DIGITS} digits.` });
+  await c.env.DB.prepare("INSERT INTO team_settings (key, value) VALUES ('starting_pin_hash', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    .bind(await startingPinHash(pin))
+    .run();
+  return c.json({ ok: true, set: true });
+});
+/**
+ * Mentors: reset someone to the starting PIN (they forgot theirs, or someone else may know it). Phones signed in as
+ * them are signed out right away; next time they type the starting PIN and choose a new one.
+ */
 app.delete('/api/admin/roster/:id/pin', async (c) => {
   const id = Number(c.req.param('id'));
   await c.env.DB.batch([

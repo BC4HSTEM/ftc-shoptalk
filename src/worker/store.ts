@@ -24,11 +24,19 @@ export function d1AuthStore(db: D1Database): AuthStore {
     async setMentorUntil(tokenHash, until) {
       await db.prepare('UPDATE sessions SET mentor_until = ? WHERE token_hash = ?').bind(until, tokenHash).run();
     },
-    async pinHolders() {
-      const { results } = await db
-        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE active = 1 AND pin_hash IS NOT NULL")
-        .all<{ id: number; pinHash: string }>();
-      return results;
+    async signInPerson(id) {
+      return db
+        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE id = ? AND active = 1 AND role = 'student'")
+        .bind(id)
+        .first<{ id: number; pinHash: string | null }>();
+    },
+    async startingPinHash() {
+      const row = await db.prepare("SELECT value FROM team_settings WHERE key = 'starting_pin_hash'").first<{ value: string }>();
+      return row?.value ?? null;
+    },
+    async setOwnPin(id, pinHash) {
+      const r = await db.prepare('UPDATE roster SET pin_hash = ? WHERE id = ? AND pin_hash IS NULL').bind(pinHash, id).run();
+      return r.meta.changes > 0;
     },
     async setAccess(tokenHash, personId, until) {
       await db.prepare('UPDATE sessions SET access_person = ?, access_until = ? WHERE token_hash = ?').bind(personId, until, tokenHash).run();

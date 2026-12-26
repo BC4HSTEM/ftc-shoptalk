@@ -37,9 +37,11 @@ student. Files are guesses from the public repo's file names (GitHub's API; Garr
 doesn't answer), and any name not in the repo is dropped. Only the quest's words, its task titles and file names are
 sent: no names, notes or code. Nothing is saved until someone taps "Add this task".
 
-**Who's at the keyboard.** Dev computers are shared, so a student types their personal PIN to sign in as themselves on
-that computer. It lasts 12 hours, or until they lock it or someone else signs in. Mentors give out PINs on the roster
-page. A PIN with no mentor areas ticked just says who you are.
+**Who's at the keyboard.** Dev computers are shared, so a student taps their name and types their own PIN to sign in as
+themselves on that computer. It lasts 12 hours, or until they lock it or someone else signs in. The first time, every
+student types the team's starting PIN (a mentor sets it on the roster page and tells students in person), then must
+choose their own 6-digit PIN. A mentor can reset a student back to the starting PIN. A PIN with no mentor areas ticked
+just says who you are.
 
 ### Roles on a quest
 

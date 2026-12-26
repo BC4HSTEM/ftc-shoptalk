@@ -307,7 +307,7 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
       {me.role !== 'mentor' && !(me.areas?.length > 0) && (
         <p className="hint small">
           Publishing and Canva are for mentors.{' '}
-          <button className="link" onClick={() => navigate('/unlock')}>Have a PIN from a mentor?</button>
+          <button className="link" onClick={() => navigate('/unlock')}>Sign in with your PIN</button>
         </p>
       )}
       {error && <p className="error">{error}</p>}

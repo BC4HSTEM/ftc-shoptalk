@@ -6,8 +6,9 @@ import {
   endSession,
   errorText,
   lockMentor,
-  newPersonPin,
-  removePersonPin,
+  resetPersonPin,
+  setStartingPin,
+  startingPinSet,
   updatePerson,
   type AdminPerson,
   type PhoneSession,
@@ -23,14 +24,16 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('student');
   const [error, setError] = useState<string | null>(null);
-  /** A PIN just drawn, shown once: { name, pin }. */
-  const [shown, setShown] = useState<{ name: string; pin: string } | null>(null);
+  /** Whether the team's starting PIN is set, and the box to set or change it. */
+  const [startingSet, setStartingSet] = useState<boolean | null>(null);
+  const [starting, setStarting] = useState('');
 
   const reload = useCallback(async () => {
     try {
-      const [p, s] = await Promise.all([adminRoster(), adminSessions()]);
+      const [p, s, st] = await Promise.all([adminRoster(), adminSessions(), startingPinSet()]);
       setPeople(p);
       setSessions(s);
+      setStartingSet(st);
     } catch (e) {
       setError(errorText(e));
     }
@@ -57,9 +60,15 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
     void run(() => updatePerson(p.id, { areas }));
   }
 
-  function givePin(p: AdminPerson) {
-    if (p.hasPin && !confirm(`Give ${p.name} a new PIN? Their old PIN stops working, and phones unlocked with it lock.`)) return;
-    void run(async () => setShown({ name: p.name, pin: await newPersonPin(p.id) }));
+  function resetPin(p: AdminPerson) {
+    if (!confirm(`Reset ${p.name} to the starting PIN? Their own PIN stops working and phones signed in as them sign out. Next time they type the starting PIN and choose a new one.`)) return;
+    void run(() => resetPersonPin(p.id));
+  }
+
+  async function saveStarting() {
+    if (startingSet && !confirm('Change the starting PIN? Students who already chose their own PIN are not affected.')) return;
+    await run(() => setStartingPin(starting));
+    setStarting('');
   }
 
   function rename(p: AdminPerson) {
@@ -88,20 +97,38 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
         <button type="submit" disabled={!name.trim()}>Add</button>
       </form>
       {error && <p className="error">{error}</p>}
+      <h2 className="label">Starting PIN</h2>
       <p className="note">
-        Give each student a PIN so ShopTalk knows who is at the keyboard, for their quests on a shared computer. A PIN can
-        also open some mentor jobs: tick them, and it opens only those, for 12 hours each time they type it. The roster,
-        phones and PINs stay with mentors.
+        Students sign in from a quest page, the Team page or the Notebook (“Sign in with your PIN”): they tap their name and type their PIN, so ShopTalk knows who is at the
+        keyboard (for their quests on a shared computer). The first time, everyone types this starting PIN and then must
+        choose their own. Tell it to students in person or on paper; don't text or post it. Until a student chooses their
+        own PIN, anyone who knows the starting PIN can sign in as them, so have them do it soon.
       </p>
-      {shown && (
-        <div className="pin-shown" role="status">
-          <p>
-            <strong>{shown.name}'s PIN: <span className="pin">{shown.pin}</span></strong>
-          </p>
-          <p className="hint small">Write it on paper and hand it to {shown.name}. It isn't shown again; don't text or post it.</p>
-          <button className="secondary" onClick={() => setShown(null)}>Done</button>
-        </div>
-      )}
+      <form
+        className="roster-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveStarting();
+        }}
+      >
+        <input
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          placeholder={startingSet ? 'New starting PIN (6 digits)' : 'Starting PIN (6 digits)'}
+          value={starting}
+          onChange={(e) => setStarting(e.target.value)}
+          maxLength={6}
+        />
+        <button type="submit" disabled={!/^\d{6}$/.test(starting)}>{startingSet ? 'Change' : 'Set'}</button>
+      </form>
+      <p className="note">
+        {startingSet === null ? '' : startingSet ? 'The starting PIN is set.' : 'No starting PIN yet: students cannot sign in for the first time until you set one.'}
+      </p>
+      <p className="note">
+        A student's PIN can also open some mentor jobs: tick them, and it opens only those, for 12 hours each time they sign in.
+      </p>
 
       <ul className="roster">
         {people.map((p) => (
@@ -125,11 +152,10 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
                     <input type="checkbox" checked={p.areas.includes(a)} onChange={() => toggleArea(p, a)} /> {AREA_LABELS[a]}
                   </label>
                 ))}
-                <button className="link" onClick={() => givePin(p)}>{p.hasPin ? 'New PIN' : 'Give a PIN'}</button>
+                <small>{p.hasPin ? 'Has their own PIN' : 'Not signed in yet: uses the starting PIN'}</small>
                 {p.hasPin && (
-                  <button className="link" onClick={() => void run(() => removePersonPin(p.id))}>Remove PIN</button>
+                  <button className="link" onClick={() => resetPin(p)}>Reset to starting PIN</button>
                 )}
-                {p.hasPin && !p.areas.length && <small>PIN signs them in; it opens no mentor jobs</small>}
               </div>
             )}
           </li>

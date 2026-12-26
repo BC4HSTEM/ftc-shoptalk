@@ -107,6 +107,7 @@ describe('trampling', () => {
 
 const JOIN = 'Carrot-Hive-42';
 const PIN = '7319';
+const STARTING = '864209';
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 
@@ -145,15 +146,20 @@ async function makeTeam() {
   const m = device('10.1.0.9');
   await m('/api/join', { body: { code: JOIN } });
   await m('/api/mentor', { body: { pin: PIN } });
+  await m('/api/admin/starting-pin', { method: 'PUT', body: { pin: STARTING } });
+  // Each student signs in once with the starting PIN and chooses their own (on another computer).
+  const first = device('10.1.0.99');
+  await first('/api/join', { body: { code: JOIN } });
   const people: Record<string, { id: number; pin: string }> = {};
   for (const name of ['Rae', 'Theo']) {
     const added = await m('/api/admin/roster', { body: { name } });
     const id = added.body.person.id as number;
-    people[name] = { id, pin: (await m(`/api/admin/roster/${id}/pin`, { body: {} })).body.pin };
+    people[name] = { id, pin: String(271828 + id) };
+    await first('/api/signin', { body: { personId: id, pin: STARTING, newPin: people[name].pin } });
   }
   const pc = device('10.1.0.20');
   await pc('/api/join', { body: { code: JOIN } });
-  const sitDown = (name: string) => pc('/api/mentor', { body: { pin: people[name].pin } });
+  const sitDown = (name: string) => pc('/api/signin', { body: { personId: people[name].id, pin: people[name].pin } });
   return { m, pc, people, sitDown };
 }
 

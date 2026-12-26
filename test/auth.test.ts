@@ -7,11 +7,14 @@ import {
   join,
   lockMentor,
   newPin,
+  ownPinProblem,
   personPinHash,
   PIN_DIGITS,
   sameSecret,
   sha256,
+  signIn,
   signOut,
+  startingPinHash,
   type SessionRow,
   unlockMentor,
   whoIs,
@@ -21,7 +24,8 @@ import {
 function memoryStore() {
   const sessions = new Map<string, SessionRow & { label: string | null; lastSeen?: string; accessPerson?: number | null }>();
   /** Roster people with a personal PIN: as the D1 store reads them. */
-  const people = new Map<number, { name: string; active: boolean; pinHash: string | null; areas: string[] }>();
+  const people = new Map<number, { name: string; active: boolean; pinHash: string | null; areas: string[]; role?: 'student' | 'mentor' }>();
+  const settings = { starting: null as string | null };
   const attempts = new Map<string, { windowStart: number; count: number }>();
   const live = (ip: string, kind: AttemptKind, now: number, win: number) => {
     const a = attempts.get(`${ip}|${kind}`);
@@ -52,8 +56,18 @@ function memoryStore() {
       const s = sessions.get(h);
       if (s) s.mentorUntil = until;
     },
-    async pinHolders() {
-      return [...people.entries()].filter(([, p]) => p.active && p.pinHash).map(([id, p]) => ({ id, pinHash: p.pinHash! }));
+    async signInPerson(id) {
+      const p = people.get(id);
+      return p && p.active && (p.role ?? 'student') === 'student' ? { id, pinHash: p.pinHash } : null;
+    },
+    async startingPinHash() {
+      return settings.starting;
+    },
+    async setOwnPin(id, pinHash) {
+      const p = people.get(id);
+      if (!p || p.pinHash) return false;
+      p.pinHash = pinHash;
+      return true;
     },
     async setAccess(h, personId, until) {
       const s = sessions.get(h);
@@ -75,7 +89,7 @@ function memoryStore() {
       attempts.delete(`${ip}|${kind}`);
     },
   };
-  return { store, sessions, people };
+  return { store, sessions, people, settings };
 }
 
 const JOIN = 'Carrot-Hive-42';
@@ -189,29 +203,40 @@ describe('mentor PIN', () => {
 });
 
 describe('personal PINs', () => {
-  /** Sam (id 7) has PIN 123456, opening the website area. */
+  /** Sam (id 7) has PIN 502718, opening the website area. */
   async function withSam(areas = ['website']) {
     const j = await joined();
-    j.people.set(7, { name: 'Sam', active: true, pinHash: await personPinHash(7, '123456'), areas });
+    j.people.set(7, { name: 'Sam', active: true, pinHash: await personPinHash(7, '502718'), areas });
     return j;
   }
-  const typeIt = (store: AuthStore, token: string, typed: string, now = T0) => unlockMentor(store, { token, typed, mentorPin: PIN, ip: '1.1.1.1', now });
+  const typeIt = (store: AuthStore, token: string, typed: string, now = T0, personId: number = 7) =>
+    signIn(store, { token, personId, typed, ip: '1.1.1.1', now });
 
   it('opens only the areas a mentor gave that person, for 12 hours', async () => {
     const { store, token } = await withSam();
-    expect(await typeIt(store, token, ' 123456 ')).toMatchObject({ ok: true, mentorUntil: null, accessUntil: '2026-12-14T06:00:00.000Z' });
+    expect(await typeIt(store, token, ' 502718 ')).toMatchObject({ ok: true, needNewPin: false, accessUntil: '2026-12-14T06:00:00.000Z' });
     expect(await whoIs(store, token, later(1000))).toMatchObject({ role: 'member', areas: ['website'], accessName: 'Sam' });
     expect((await whoIs(store, token, later(12 * 3_600_000)))?.areas).toEqual([]);
   });
-  it('the mentor PIN still opens everything, and replaces a personal unlock', async () => {
-    const { store, token } = await withSam();
-    await typeIt(store, token, '123456');
-    await typeIt(store, token, PIN);
-    expect(await whoIs(store, token, T0)).toMatchObject({ role: 'mentor', areas: ['website', 'canva'], accessName: null });
-  });
-  it('a mentor taking the area away, hiding the person or removing the PIN takes effect right away', async () => {
+  it("needs the right person: someone else's name with Sam's PIN is wrong", async () => {
     const { store, token, people } = await withSam();
-    await typeIt(store, token, '123456');
+    people.set(8, { name: 'Ana', active: true, pinHash: await personPinHash(8, '777000'), areas: [] });
+    expect(await typeIt(store, token, '502718', T0, 8)).toMatchObject({ ok: false, status: 401 });
+    expect(await typeIt(store, token, '502718', T0, 99)).toMatchObject({ ok: false, status: 401 });
+  });
+  it('a PIN alone is only the mentor PIN, never a student', async () => {
+    const { store, token } = await withSam();
+    expect(await unlockMentor(store, { token, typed: '502718', mentorPin: PIN, ip: '1.1.1.1', now: T0 })).toMatchObject({ ok: false, status: 401 });
+  });
+  it('the mentor PIN still opens everything, and replaces a personal sign-in', async () => {
+    const { store, token } = await withSam();
+    await typeIt(store, token, '502718');
+    await unlockMentor(store, { token, typed: PIN, mentorPin: PIN, ip: '1.1.1.1', now: T0 });
+    expect(await whoIs(store, token, T0)).toMatchObject({ role: 'mentor', areas: ['website', 'canva'], accessName: null, person: null });
+  });
+  it('a mentor taking the area away, hiding the person or resetting the PIN takes effect right away', async () => {
+    const { store, token, people } = await withSam();
+    await typeIt(store, token, '502718');
     people.get(7)!.areas = [];
     expect((await whoIs(store, token, T0))?.areas).toEqual([]);
     people.get(7)!.areas = ['canva'];
@@ -220,47 +245,91 @@ describe('personal PINs', () => {
     expect((await whoIs(store, token, T0))?.areas).toEqual([]);
     people.get(7)!.active = true;
     people.get(7)!.pinHash = null;
-    expect((await whoIs(store, token, T0))?.areas).toEqual([]);
+    expect((await whoIs(store, token, T0))?.person).toBeNull();
   });
-  it('a PIN with no areas still says who is at the keyboard, and opens no mentor areas', async () => {
-    const { store, token } = await withSam([]);
-    expect(await typeIt(store, token, '123456')).toMatchObject({ ok: true });
-    expect(await whoIs(store, token, T0)).toMatchObject({ role: 'member', areas: [], person: { id: 7, name: 'Sam' } });
-  });
-  it("a hidden person's PIN opens nothing and counts as wrong", async () => {
+  it("a hidden person or a mentor can't sign in this way, and it counts as wrong", async () => {
     const { store, token, people } = await withSam([]);
     people.get(7)!.active = false;
-    expect(await typeIt(store, token, '123456')).toMatchObject({ ok: false, status: 401 });
+    expect(await typeIt(store, token, '502718')).toMatchObject({ ok: false, status: 401 });
+    people.get(7)!.active = true;
+    people.get(7)!.role = 'mentor';
+    expect(await typeIt(store, token, '502718')).toMatchObject({ ok: false, status: 401 });
   });
-  it('signing in as someone ends when the PIN is removed, they are hidden, or after 12 hours', async () => {
-    const { store, token, people } = await withSam([]);
-    await typeIt(store, token, '123456');
-    expect((await whoIs(store, token, later(12 * 3_600_000)))?.person).toBeNull();
-    people.get(7)!.pinHash = null;
-    expect((await whoIs(store, token, T0))?.person).toBeNull();
-  });
-  it('the mentor PIN is no one in particular', async () => {
-    const { store, token } = await withSam([]);
-    await typeIt(store, token, PIN);
-    expect((await whoIs(store, token, T0))?.person).toBeNull();
+  it('wrong PINs lock the IP out like the mentor PIN does', async () => {
+    const { store, token } = await withSam();
+    for (let i = 0; i < ATTEMPT_LIMIT; i++) await typeIt(store, token, '000000');
+    expect(await typeIt(store, token, '502718')).toMatchObject({ status: 429 });
   });
   it('salts each hash with the person, so the same PIN never matches another person', async () => {
-    expect(await personPinHash(7, '123456')).not.toBe(await personPinHash(8, '123456'));
+    expect(await personPinHash(7, '502718')).not.toBe(await personPinHash(8, '502718'));
   });
-  it('lock ends a personal unlock too', async () => {
+  it('lock ends a personal sign-in too', async () => {
     const { store, token } = await withSam();
-    await typeIt(store, token, '123456');
+    await typeIt(store, token, '502718');
     await lockMentor(store, token);
     expect((await whoIs(store, token, T0))?.areas).toEqual([]);
-  });
-  it('works when only personal PINs are set up', async () => {
-    const { store, token } = await withSam();
-    expect(await unlockMentor(store, { token, typed: '123456', mentorPin: undefined, ip: '1.1.1.1', now: T0 })).toMatchObject({ ok: true });
   });
   it('draws PINs of the right length from all digits', () => {
     const pins = Array.from({ length: 200 }, newPin);
     expect(pins.every((p) => new RegExp(`^\\d{${PIN_DIGITS}}$`).test(p))).toBe(true);
     expect(new Set(pins).size).toBeGreaterThan(190);
+  });
+});
+
+describe('the starting PIN', () => {
+  /** Kai (id 9) has not chosen a PIN yet. */
+  async function withKai(starting: string | null = '864209') {
+    const j = await joined();
+    j.people.set(9, { name: 'Kai', active: true, pinHash: null, areas: [] });
+    j.settings.starting = starting ? await startingPinHash(starting) : null;
+    return j;
+  }
+  const first = (store: AuthStore, token: string, typed: string, newPin?: string) => signIn(store, { token, personId: 9, typed, newPin, ip: '1.1.1.1', now: T0 });
+
+  it('waits for a mentor to set it', async () => {
+    const { store, token } = await withKai(null);
+    expect(await first(store, token, '864209')).toMatchObject({ ok: false, status: 503 });
+  });
+  it('asks for a PIN of their own and signs no one in until they choose one', async () => {
+    const { store, token, people } = await withKai();
+    expect(await first(store, token, '864209')).toEqual({ ok: true, needNewPin: true });
+    expect((await whoIs(store, token, T0))?.person).toBeNull();
+    expect(await first(store, token, '864209', '502718')).toMatchObject({ ok: true, needNewPin: false });
+    expect(await whoIs(store, token, T0)).toMatchObject({ person: { id: 9, name: 'Kai' } });
+    expect(people.get(9)!.pinHash).toBe(await personPinHash(9, '502718'));
+  });
+  it('stops working for them once they chose; their own PIN works', async () => {
+    const { store, token } = await withKai();
+    await first(store, token, '864209', '502718');
+    expect(await first(store, token, '864209')).toMatchObject({ ok: false, status: 401 });
+    expect(await first(store, token, '502718')).toMatchObject({ ok: true, needNewPin: false });
+  });
+  it('a wrong starting PIN counts as wrong', async () => {
+    const { store, token } = await withKai();
+    expect(await first(store, token, '111222')).toMatchObject({ ok: false, status: 401 });
+    expect(await first(store, token, '111222', '502718')).toMatchObject({ ok: false, status: 401 });
+  });
+  it('refuses own PINs that are the wrong length, the starting PIN, or easy to guess', async () => {
+    const { store, token } = await withKai();
+    for (const bad of ['1234', '12345a', '864209', '000000', '123456', '654321', '890123']) {
+      expect(await first(store, token, '864209', bad)).toMatchObject({ ok: false, status: 400 });
+    }
+    expect((await whoIs(store, token, T0))?.person).toBeNull();
+  });
+  it('if someone set it first, says so instead of replacing it', async () => {
+    const { store, token, people } = await withKai();
+    const sneak = { ...people.get(9)! };
+    await first(store, token, '864209', '502718');
+    people.set(9, { ...sneak, pinHash: null });
+    // A second phone types the starting PIN while the first save is in flight: setOwnPin refuses it.
+    const realSet = store.setOwnPin;
+    store.setOwnPin = async () => false;
+    expect(await first(store, token, '864209', '777000')).toMatchObject({ ok: false, status: 409 });
+    store.setOwnPin = realSet;
+  });
+  it('ownPinProblem: plain digits that are not a run are fine', () => {
+    expect(ownPinProblem('502718', null, null)).toBeNull();
+    expect(ownPinProblem('112233', null, null)).toBeNull();
   });
 });
 
