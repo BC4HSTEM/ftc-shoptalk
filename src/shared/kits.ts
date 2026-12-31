@@ -16,6 +16,15 @@ export const KIT_LABELS: Record<Kit, string> = {
   FLL: 'FIRST LEGO League Challenge',
 };
 
+/** FLL Challenge robot-game missions M01–M15 for each season, from the season's building instructions. */
+export const FLL_MISSION_NAMES: Record<string, string[]> = {
+  '2026-2027': [
+    'Drone Survey', 'Exploding Seeds', 'Flip the Rock', 'Lucky Leaves', 'Reaching Roots', 'Leafcutter Frenzy',
+    'Humongous Fungus', 'Tangled', 'Research Platform', 'Fragile Microhabitats', 'Window to the Past', 'Forest Elder',
+    'Keystone Species', 'Seeds of Renewal', 'Biocentric Architecture',
+  ],
+};
+
 /** Each program's season names (FIRST's game titles), so a new team starts with the right one. */
 export const SEASON_NAMES: Record<Kit, Record<string, string>> = {
   FTC: { '2026-2027': 'BIOBUZZ' },
@@ -86,10 +95,10 @@ export function starterForm(kit: Kit, name: string, season: { id: string; name: 
         { id: 'research', name: 'Research and experts' },
         { id: 'teamwork', name: 'Teamwork and outreach' },
       ],
-      // Placeholders: a mentor types each mission's name and most points from the season's Robot Game Rulebook.
+      // The season's mission names; a mentor types each mission's most points from the Robot Game Rulebook.
       missions: Array.from({ length: 15 }, (_, i) => {
         const n = String(i + 1).padStart(2, '0');
-        return { id: `m${n}`, code: `M${n}`, name: `Mission ${i + 1}`, points: null };
+        return { id: `m${n}`, code: `M${n}`, name: FLL_MISSION_NAMES[season.id]?.[i] ?? `Mission ${i + 1}`, points: null };
       }),
       aiDrafts: true,
     };

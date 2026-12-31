@@ -18,9 +18,10 @@ Rename or add them in the team editor.
 
 ## Missions
 
-The team editor has the season's robot-game missions. A new team gets placeholders **M01–M15 "Mission 1…15"**. A mentor types
-each mission's name and most points from the season's **Robot Game Rulebook** (FIRST Season Materials). ShopTalk doesn't copy
-the rulebook. A note can name the missions it is about.
+The team editor has the season's robot-game missions. A new 2026-2027 team starts with BIOGLOW's **M01 Drone Survey … M15
+Biocentric Architecture** (`FLL_MISSION_NAMES` in `src/shared/kits.ts`, from the building instructions); another season starts
+with placeholders "Mission 1…15". A mentor types each mission's most points from the season's **Robot Game Rulebook** (FIRST
+Season Materials). ShopTalk doesn't copy the rulebook. A note can name the missions it is about.
 
 ## Rubric rows
 
