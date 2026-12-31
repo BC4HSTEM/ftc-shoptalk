@@ -80,6 +80,9 @@ export async function teamById(db: D1Database, home: ResolvedConfig, id: string 
   return (await allTeams(db, home)).get(id || HOME_TEAM) ?? null;
 }
 
+/** The home team's logo until one is uploaded: Partytime ^s's carrot (public/partytime-logo.png, from the team website). */
+export const HOME_LOGO = '/partytime-logo.png';
+
 /** What anyone may see of a team: for the team picker and the website. */
 export const summary = (t: Team): TeamSummary => ({
   id: t.id,
@@ -87,7 +90,11 @@ export const summary = (t: Team): TeamSummary => ({
   number: t.config.team.number ?? null,
   program: t.program,
   colors: t.config.team.colors ?? null,
-  logo: t.hasLogo ? `/api/teams/${t.id}/logo${t.logoVersion ? `?v=${encodeURIComponent(t.logoVersion)}` : ''}` : null,
+  logo: t.hasLogo
+    ? `/api/teams/${t.id}/logo${t.logoVersion ? `?v=${encodeURIComponent(t.logoVersion)}` : ''}`
+    : t.id === HOME_TEAM
+      ? HOME_LOGO
+      : null,
 });
 
 /** The stored logo's file name ("logo-1767225600000.png"): a new one for every upload. */
