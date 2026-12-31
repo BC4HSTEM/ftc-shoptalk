@@ -1,7 +1,7 @@
 /**
  * Team routes (docs/teams.md):
  * - GET  /api/teams               open: active teams' names, colours and logos, for the team picker on a new device
- * - GET  /api/teams/:id/logo      open: a team's logo
+ * - GET  /api/teams/:id/logo      open: a team's logo (?v= the version in its link: a new one for every upload)
  * - POST /api/team                program admins (mentor PIN): switch this device to another team
  * - /api/admin/teams...           program admins: add a team, edit its settings in a form, upload its logo
  *
@@ -15,7 +15,7 @@ import { HOME_TEAM, TeamIdSchema, teamIdFrom } from '../shared/teams';
 import { issues } from '../shared/roster';
 import { seasonFor } from '../shared/season';
 import { sha256, type AuthStore, type Who } from './auth';
-import { allTeams, forgetTeams, summary, teamById, type Team } from './teams';
+import { allTeams, forgetTeams, logoVersion, summary, teamById, type Team } from './teams';
 
 type AppEnv = { Bindings: { DB: D1Database; MEDIA?: R2Bucket }; Variables: { who: Who; team: Team } };
 type C = Context<AppEnv>;
@@ -53,10 +53,12 @@ export function registerTeamRoutes(
     if (!row?.key || !c.env.MEDIA) return fail(c, 404, 'No logo.');
     const obj = await c.env.MEDIA.get(row.key);
     if (!obj) return fail(c, 404, 'No logo.');
+    // A link with the current version (summary() adds it) never changes, so browsers may keep it; any other is short-lived.
+    const current = c.req.query('v') !== undefined && c.req.query('v') === logoVersion(row.key);
     return new Response(obj.body, {
       headers: {
         'content-type': row.type ?? 'image/png',
-        'cache-control': 'public, max-age=300',
+        'cache-control': current ? 'public, max-age=31536000, immutable' : 'public, max-age=60',
         // An SVG logo must never run script.
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
         'x-content-type-options': 'nosniff',
@@ -157,12 +159,25 @@ export function registerTeamRoutes(
     if (!LOGO_TYPES[type]) return fail(c, 415, 'Send a PNG, JPEG, WebP or SVG image.');
     const bytes = await c.req.arrayBuffer();
     if (bytes.byteLength > MAX_LOGO_BYTES) return fail(c, 413, 'Logo too large (max 1 MB).');
-    const exists = await c.env.DB.prepare('SELECT 1 FROM teams WHERE id = ?').bind(id).first();
-    if (!exists) return fail(c, 404, 'No such team.');
-    const key = `teams/${id}/logo.${LOGO_TYPES[type]}`;
+    const row = await c.env.DB.prepare('SELECT logo_key AS key FROM teams WHERE id = ?').bind(id).first<{ key: string | null }>();
+    if (!row) return fail(c, 404, 'No such team.');
+    // A new name for every upload: replacing a logo changes its link, so phones and the website show the new one.
+    const key = `teams/${id}/logo-${Date.now()}.${LOGO_TYPES[type]}`;
     await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: type } });
     await c.env.DB.prepare("UPDATE teams SET logo_key = ?, logo_type = ?, updated_at = datetime('now') WHERE id = ?").bind(key, type, id).run();
+    if (row.key && row.key !== key) await c.env.MEDIA.delete(row.key);
     forgetTeams();
-    return c.json({ ok: true, logo: `/api/teams/${id}/logo` });
+    return c.json({ ok: true, logo: `/api/teams/${id}/logo?v=${encodeURIComponent(logoVersion(key)!)}` });
+  });
+
+  /** Take a team's logo off (a wrong upload): the team shows its name only until a new logo is uploaded. */
+  app.delete('/api/admin/teams/:id/logo', async (c) => {
+    const id = c.req.param('id');
+    const row = await c.env.DB.prepare('SELECT logo_key AS key FROM teams WHERE id = ?').bind(id).first<{ key: string | null }>();
+    if (!row) return fail(c, 404, 'No such team.');
+    await c.env.DB.prepare("UPDATE teams SET logo_key = NULL, logo_type = NULL, updated_at = datetime('now') WHERE id = ?").bind(id).run();
+    if (row.key && c.env.MEDIA) await c.env.MEDIA.delete(row.key);
+    forgetTeams();
+    return c.json({ ok: true, logo: null });
   });
 }

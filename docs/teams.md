@@ -23,7 +23,7 @@ Anyone unlocked with the **mentor PIN** is a program admin. Under **Home → Tea
 - **Edit** a team in a form: name, number, colours, season, robots or notebooks, topics, and whether AI drafts and the
   practice listener are on. Settings are checked with the same rules as `shoptalk.config.json` before they are saved.
   Nobody edits JSON.
-- **Upload a logo**: PNG, JPEG, WebP or SVG, up to 1 MB. Needs photo storage (the `MEDIA` R2 bucket).
+- **Upload a logo**: PNG, JPEG, WebP or SVG, up to 1 MB. Needs photo storage (the `MEDIA` R2 bucket). The editor shows the current logo; pick another file to **replace** it, or **Remove logo**. Each upload gets a new link, so phones and the website show the new logo right away.
 - **Hide** a team from the team picker. Its notes and roster are kept.
 - **Work on this team**: switch this device to another team, to set up its roster and starting PIN.
 

@@ -789,6 +789,29 @@ describe('teams (one ShopTalk for a whole program)', () => {
     const feed = (await phone('10.7.0.6')('/api/public/notebook?season=2026-2027&team=glow-getters')).body;
     expect(feed.entries.find((e: { id: string }) => e.id === good.id).missions).toEqual([{ code: 'M03', name: 'Flip the Rock' }]);
   });
+  it('a team logo can be replaced (new link, new picture) and removed', async () => {
+    const admin = await mentorPhone();
+    const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n]);
+    const logo = async () => (await phone('10.7.0.8')('/api/teams')).body.teams.find((t: { id: string }) => t.id === 'glow-getters').logo as string | null;
+    const first = await admin('/api/admin/teams/glow-getters/logo', { method: 'PUT', raw: png(1), headers: { 'content-type': 'image/png' } });
+    expect(first.status).toBe(200);
+    const link1 = await logo();
+    expect(link1).toMatch(/^\/api\/teams\/glow-getters\/logo\?v=logo-\d+\.png$/);
+    expect(link1).toBe(first.body.logo);
+    await new Promise((r) => setTimeout(r, 5));
+    await admin('/api/admin/teams/glow-getters/logo', { method: 'PUT', raw: png(2), headers: { 'content-type': 'image/png' } });
+    const link2 = await logo();
+    expect(link2).not.toBe(link1);
+    const got = await phone('10.7.0.8')(link2!);
+    expect(Array.from(got.body as unknown as Uint8Array)).toEqual(Array.from(png(2)));
+    expect(got.headers.get('cache-control')).toContain('immutable');
+    // An old link shows the current logo, and isn't kept long.
+    expect((await phone('10.7.0.8')(link1!)).headers.get('cache-control')).toBe('public, max-age=60');
+    expect((await fll('/api/admin/teams/glow-getters/logo', { method: 'DELETE' })).status).toBe(403);
+    expect((await admin('/api/admin/teams/glow-getters/logo', { method: 'DELETE' })).body).toEqual({ ok: true, logo: null });
+    expect(await logo()).toBeNull();
+    expect((await phone('10.7.0.8')('/api/teams/glow-getters/logo')).status).toBe(404);
+  });
   it("FLL Home shows FIRST's newest Challenge Updates; FTC doesn't", async () => {
     const page = (updated: string) => async () =>
       new Response(`<li><a href="https://firstinspires.blob.core.windows.net/fll/challenge/2026-27/fll-challenge-bioglow-updates.pdf" rel="noopener">Challenge Updates (updated ${updated})</a></li>`);

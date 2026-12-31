@@ -15,6 +15,8 @@ export interface Team {
   program: string;
   config: ResolvedConfig;
   hasLogo: boolean;
+  /** Changes with every logo upload, so a new logo gets a new address and no browser keeps showing the old one. */
+  logoVersion: string | null;
   active: boolean;
 }
 
@@ -54,6 +56,7 @@ function toTeam(r: Row, home: ResolvedConfig): Team | null {
     program: r.id === HOME_TEAM ? home.team.program : r.program,
     config,
     hasLogo: Boolean(r.logo_key),
+    logoVersion: logoVersion(r.logo_key),
     active: r.active === 1,
   };
 }
@@ -68,7 +71,7 @@ export async function allTeams(db: D1Database, home: ResolvedConfig): Promise<Ma
     if (t) teams.set(t.id, t);
   }
   // Before the teams migration runs, or if the home row is missing, home still works.
-  if (!teams.has(HOME_TEAM)) teams.set(HOME_TEAM, { id: HOME_TEAM, name: home.team.name, program: home.team.program, config: home, hasLogo: false, active: true });
+  if (!teams.has(HOME_TEAM)) teams.set(HOME_TEAM, { id: HOME_TEAM, name: home.team.name, program: home.team.program, config: home, hasLogo: false, logoVersion: null, active: true });
   cache = { at: Date.now(), teams };
   return teams;
 }
@@ -84,5 +87,10 @@ export const summary = (t: Team): TeamSummary => ({
   number: t.config.team.number ?? null,
   program: t.program,
   colors: t.config.team.colors ?? null,
-  logo: t.hasLogo ? `/api/teams/${t.id}/logo` : null,
+  logo: t.hasLogo ? `/api/teams/${t.id}/logo${t.logoVersion ? `?v=${encodeURIComponent(t.logoVersion)}` : ''}` : null,
 });
+
+/** The stored logo's file name ("logo-1767225600000.png"): a new one for every upload. */
+export function logoVersion(key: string | null): string | null {
+  return key ? (key.split('/').pop() ?? null) : null;
+}

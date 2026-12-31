@@ -135,6 +135,7 @@ export async function uploadTeamLogo(id: string, file: File) {
   if (!r.ok) throw { status: r.status, message: body.error ?? `HTTP ${r.status}` } satisfies ApiError;
   return body.logo!;
 }
+export const removeTeamLogo = (id: string) => api(`/api/admin/teams/${id}/logo`, { method: 'DELETE' });
 export const unlockMentor = (pin: string) => api<{ mentorUntil: string | null; accessUntil: string | null }>('/api/mentor', { body: { pin } });
 /** A student signs in: name, then PIN. needNewPin: it was the starting PIN; send it again with their own as newPin. */
 export const signInPerson = (personId: number, pin: string, newPin?: string) =>
