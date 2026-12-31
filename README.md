@@ -105,7 +105,7 @@ If someone pastes a real URL or key into the config, the check refuses it.
 4. **Hold the mic and talk.** Release to stop. A quick tap switches to tap-to-stop, which is easier with gloves. Add photos, a short video or a typed note if you like.
 5. **Save.** It's stored on the phone at once and sends itself when there's Wi-Fi.
 
-**Teams:** one ShopTalk can hold every team in a program (several FLL teams and an FTC team), each with its own roster, notes, colours and logo. Program admins add and edit teams in the app. See [docs/teams.md](docs/teams.md).
+**Teams:** one ShopTalk can hold every team in a program (several FLL teams and an FTC team), each with its own roster, notes, colours and logo. Program admins add and edit teams in the app. See [docs/teams.md](docs/teams.md). FLL teams get missions, rubric rows and a judging summary: [docs/fll.md](docs/fll.md).
 
 **🥕 Points** on the home screen show each person's progress: points, a level, badges and what to try next, plus the team's totals by robot and topic. There's no leaderboard. See [docs/points.md](docs/points.md).
 

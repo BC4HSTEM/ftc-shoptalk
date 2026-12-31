@@ -158,6 +158,14 @@ function TeamEditor({ team, onSave, onLogo }: { team: AdminTeam; onSave: (f: Tea
         <h3>{words.topics}</h3>
         <NamedList items={f.topics} addLabel={`Add a ${words.topic.toLowerCase()}`} onChange={(topics) => set({ topics })} />
 
+        {(f.kit === 'FLL' || f.missions.length > 0) && (
+          <>
+            <h3>Robot game missions</h3>
+            <p className="hint small">Type each mission's number, name and most points from this season's Robot Game Rulebook. Students tag notes with them.</p>
+            <MissionList missions={f.missions} onChange={(missions) => set({ missions })} />
+          </>
+        )}
+
         <label className="check">
           <input type="checkbox" checked={f.aiDrafts} onChange={(e) => set({ aiDrafts: e.target.checked })} />
           AI drafts and the practice listener (parents have approved; tick each student's consent on the roster)
@@ -173,6 +181,43 @@ function TeamEditor({ team, onSave, onLogo }: { team: AdminTeam; onSave: (f: Tea
         <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => e.target.files?.[0] && void onLogo(e.target.files[0])} />
       </label>
     </form>
+  );
+}
+
+type Mission = TeamForm['missions'][number];
+
+/** The mission list: number, name and most points; add one at the end with the next number. */
+function MissionList({ missions, onChange }: { missions: Mission[]; onChange: (v: Mission[]) => void }) {
+  const change = (i: number, patch: Partial<Mission>) => onChange(missions.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const add = () => {
+    let n = missions.length + 1;
+    while (missions.some((m) => m.id === `m${String(n).padStart(2, '0')}`)) n++;
+    const code = `M${String(n).padStart(2, '0')}`;
+    onChange([...missions, { id: code.toLowerCase(), code, name: `Mission ${n}`, points: null }]);
+  };
+  return (
+    <ul className="named-list missions-list">
+      {missions.map((m, i) => (
+        <li key={m.id}>
+          <input className="code" value={m.code} maxLength={8} onChange={(e) => change(i, { code: e.target.value })} aria-label="Mission number" />
+          <input value={m.name} maxLength={40} onChange={(e) => change(i, { name: e.target.value })} aria-label="Mission name" />
+          <input
+            className="points"
+            inputMode="numeric"
+            placeholder="pts"
+            value={m.points ?? ''}
+            onChange={(e) => change(i, { points: e.target.value === '' ? null : Math.min(500, Number(e.target.value.replace(/\D/g, '')) || 0) })}
+            aria-label="Most points"
+          />
+          <button type="button" className="link" onClick={() => onChange(missions.filter((_, j) => j !== i))} aria-label={`Remove ${m.code}`}>
+            Remove
+          </button>
+        </li>
+      ))}
+      <li>
+        <button type="button" className="secondary" onClick={add}>Add a mission</button>
+      </li>
+    </ul>
   );
 }
 

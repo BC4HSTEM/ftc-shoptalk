@@ -699,6 +699,7 @@ describe('teams (one ShopTalk for a whole program)', () => {
     const made = await admin('/api/admin/teams', { body: { name: 'Glow Getters', kit: 'FLL' } });
     expect(made.status).toBe(201);
     expect(made.body.team).toMatchObject({ id: 'glow-getters', program: 'FLL', editable: true });
+    expect(made.body.team.form.season).toEqual({ id: '2026-2027', name: 'BIOGLOW' });
     expect(made.body.team.form.robots.map((r: { id: string }) => r.id)).toEqual(['robot', 'innovation', 'core-values']);
     expect((await admin('/api/admin/teams', { body: { name: 'Glow Getters', kit: 'FLL' } })).status).toBe(409);
     const list = await phone('10.7.0.2')('/api/teams');
@@ -743,6 +744,18 @@ describe('teams (one ShopTalk for a whole program)', () => {
     expect((await admin('/api/captures?date=2026-12-13')).body.captures.map((x: { id: string }) => x.id)).not.toContain(note.id);
     // Another team's note can't be changed by id.
     expect((await admin(`/api/captures/${note.id}/transcript`, { method: 'PUT', body: { text: 'hi' } })).status).toBe(404);
+  });
+  it('FLL notes can name missions from the team list, and print by rubric row', async () => {
+    const roster = (await fll('/api/roster')).body.people;
+    const id = roster[0].id;
+    const bad = await fll('/api/captures', { body: { ...capture(id), robotId: 'robot', missions: ['m99'] } });
+    expect(bad.body.errors.join(' ')).toMatch(/unknown mission "m99"/);
+    const good = { ...capture(id), robotId: 'robot', subsystemId: 'attachments', stepId: 'pinpoint', note: 'Arm misses M03 when the battery is low', missions: ['m03'] };
+    expect((await fll('/api/captures', { body: good })).status).toBe(200);
+    const page = await fll('/api/export/judging.html?season=2026-2027');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('Arm misses M03 when the battery is low');
+    expect(page.body).toContain('M03 Mission 3');
   });
   it('a member device cannot switch teams; the website reads a team with ?team=', async () => {
     expect((await fll('/api/team', { body: { team: 'home' } })).status).toBe(403);

@@ -442,3 +442,7 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .named-list li { display: flex; gap: 8px; align-items: center; }
 .named-list li input:not([type='color']) { flex: 1; }
 .team-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.missions-list input.code { flex: 0 0 4.5em; }
+.missions-list input.points { flex: 0 0 4em; }
+.chips.missions .chip strong { margin-right: 4px; }
+.rubric-tag { font-size: 0.75rem; color: #8a96ad; }

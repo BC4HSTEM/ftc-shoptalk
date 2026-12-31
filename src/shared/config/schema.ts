@@ -214,6 +214,14 @@ export const TeamConfigSchema = z
         }),
       )
       .default([]),
+    /**
+     * FLL Challenge: the season's robot-game missions, e.g. { "id": "m03", "code": "M03", "name": "...", "points": 30 }.
+     * A note can name the missions it is about. A mentor types them from the Robot Game Rulebook each season.
+     */
+    missions: z
+      .array(z.object({ id, code: z.string().min(1).max(8), name: z.string().min(1).max(60), points: z.number().int().min(0).max(500).nullable().default(null) }))
+      .max(30)
+      .default([]),
     timers: z
       .object({
         /** Buzz phones every N minutes during practice ("Snapshot time!"). null = off. */

@@ -47,6 +47,7 @@ export function NewEntry({ config }: { config: PublicConfig }) {
         capturedAt: new Date(when).toISOString(),
         note: note.trim() || undefined,
         hasAudio: false,
+        missions: [],
         track,
         photoCount: photos.length,
         videoCount: videos.length,

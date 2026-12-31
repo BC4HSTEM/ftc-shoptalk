@@ -22,6 +22,8 @@ export const CaptureSchema = z.object({
   track: z.enum(['build', 'dev']).default('build'),
   photoCount: z.number().int().min(0).max(10),
   videoCount: z.number().int().min(0).max(4).default(0),
+  /** FLL Challenge: ids of the missions this note is about (the team's mission list). */
+  missions: z.array(z.string().min(1).max(40)).max(30).default([]),
 });
 export type Capture = z.infer<typeof CaptureSchema>;
 
@@ -47,6 +49,8 @@ export type CaptureRow = {
   has_audio: number;
   photo_count: number;
   video_count: number;
+  /** JSON list of mission ids. */
+  missions: string;
 };
 
 /** Validate a raw request body against the schema AND the team config. Pure, so it is easy to test. */
@@ -70,6 +74,8 @@ export function parseCapture(
       errors.push(`subsystemId: "${c.subsystemId}" is not on robot "${c.robotId}"`);
     }
   }
+  const unknown = c.missions.filter((m) => !(config.missions ?? []).some((x) => x.id === m));
+  if (unknown.length) errors.push(`missions: unknown mission ${unknown.map((m) => `"${m}"`).join(', ')}`);
   if (c.photoCount > config.capture.maxPhotos) errors.push(`photoCount: at most ${config.capture.maxPhotos} photos`);
   if (c.videoCount > config.capture.maxVideos) errors.push(`videoCount: at most ${config.capture.maxVideos} videos`);
   if (!c.hasAudio && c.photoCount === 0 && c.videoCount === 0 && !c.note?.trim()) errors.push('Empty capture: add a voice note, photo, video or note');
@@ -93,6 +99,7 @@ export function parseCapture(
       has_audio: c.hasAudio ? 1 : 0,
       photo_count: c.photoCount,
       video_count: c.videoCount,
+      missions: JSON.stringify([...new Set(c.missions)]),
     },
   };
 }

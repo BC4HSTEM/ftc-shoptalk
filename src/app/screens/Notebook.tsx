@@ -1,8 +1,9 @@
+import { AREA_NAMES, ROW_NAMES, STEP_ROWS, areaFor } from '../../shared/rubric';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { monthGrid, monthOf, monthTitle } from '../calendar';
 import { api, can, errorText, fetchRoster, getAuthor, type Me, type Person, type PublicConfig } from '../api';
 import { describeMeasurement, verdict } from '../../shared/measurements';
-import type { FieldElementDay, MechanismDay, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
+import type { FieldElementDay, MechanismDay, NotebookCapture, NotebookDay, NotebookEntry, NotebookMeasurement } from '../../shared/notebook';
 import { navigate } from '../router';
 import { mentorRobots, teamRobots } from '../../shared/robots';
 
@@ -293,6 +294,13 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
           <a href={`/api/export/notebook.md?season=${season}`} download>Markdown (Docs, Canva)</a>
           {' · '}
           <a href={`/api/export/notebook.csv?season=${season}`} download>CSV (Sheets)</a>
+          {config.team.program === 'FLL' && (
+            <>
+              <br />
+              Judging:{' '}
+              <a href={`/api/export/judging.html?season=${season}`} target="_blank" rel="noopener">Notes by rubric row, to print as PDF</a>
+            </>
+          )}
           {can(me, 'canva') && (
             <>
               <br />
@@ -465,6 +473,7 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
                     {e.transcript && <p className="said">“{e.transcript}”</p>}
                     {e.note && <p>{e.note}</p>}
                     <PartyEntry entry={e} config={config} />
+                    {config.team.program === 'FLL' && <RubricTags entry={e} config={config} />}
                     {e.hasAudio && !e.transcript && <p className="hint">Voice note not transcribed yet</p>}
                     <MediaStrip entry={e} />
                     <small>
@@ -481,6 +490,21 @@ function Track({ title, entries, config }: { title: string; entries: NotebookEnt
         })}
       </ul>
     </div>
+  );
+}
+
+/** FLL Challenge: the missions a note is about and the rubric rows it is evidence for. */
+function RubricTags({ entry, config }: { entry: NotebookCapture; config: PublicConfig }) {
+  const area = areaFor(config.robots.find((r) => r.id === entry.robotId));
+  const stepIds = entry.party ? Object.keys(entry.party.steps).filter((k) => entry.party!.steps[k]?.trim()) : [entry.stepId];
+  const rows = area === 'core-values' ? [] : [...new Set(stepIds.flatMap((s) => STEP_ROWS[s] ?? []))];
+  const missions = (entry.missions ?? []).map((id) => (config.missions ?? []).find((m) => m.id === id)?.code ?? id);
+  return (
+    <p className="rubric-tag">
+      {AREA_NAMES[area]}
+      {rows.length > 0 && `: ${rows.map((r) => ROW_NAMES[r]).join(', ')}`}
+      {missions.length > 0 && ` · ${missions.join(', ')}`}
+    </p>
   );
 }
 
