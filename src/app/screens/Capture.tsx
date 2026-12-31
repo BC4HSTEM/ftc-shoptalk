@@ -7,6 +7,7 @@ import { MediaPicker } from '../components/MediaPicker';
 import { buzz } from '../media';
 import { enqueue } from '../queue';
 import { navigate } from '../router';
+import { MissionChips } from '../components/MissionChips';
 
 type Props = { config: PublicConfig; robotId: string; subsystemId?: string };
 
@@ -21,6 +22,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [videos, setVideos] = useState<Blob[]>([]);
   const [note, setNote] = useState('');
+  const [missions, setMissions] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => setSubId(subsystemId), [subsystemId]);
@@ -53,6 +55,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
         track,
         photoCount: photos.length,
         videoCount: videos.length,
+        missions,
       },
       audio,
       photos,
@@ -63,6 +66,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
     setPhotos([]);
     setVideos([]);
     setNote('');
+    setMissions([]);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }
@@ -70,7 +74,7 @@ export function Capture({ config, robotId, subsystemId }: Props) {
   return (
     <main className="capture">
       <header className="capture-head" style={{ borderColor: robot.color }}>
-        <button className="link" onClick={() => navigate('/')}>‹ Robots</button>
+        <button className="link" onClick={() => navigate('/')}>‹ {config.words?.robots ?? 'Robots'}</button>
         <strong style={{ color: robot.color }}>{robot.name}</strong>
         <button
           className="link"
@@ -84,8 +88,15 @@ export function Capture({ config, robotId, subsystemId }: Props) {
         </button>
       </header>
 
+      {(config.missions ?? []).length > 0 && (
+        <section>
+          <h2 className="label">Missions (if it's about any)</h2>
+          <MissionChips missions={config.missions ?? []} picked={missions} onChange={setMissions} />
+        </section>
+      )}
+
       <section>
-        <h2 className="label">Subsystem</h2>
+        <h2 className="label">{config.words?.topic ?? 'Subsystem'}</h2>
         <div className="chips">
           {subsystems.map((s) => (
             <button key={s.id} className={`chip ${subId === s.id ? 'on' : ''}`} onClick={() => setSubId(subId === s.id ? undefined : s.id)}>

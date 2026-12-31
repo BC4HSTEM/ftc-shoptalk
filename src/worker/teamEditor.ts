@@ -10,7 +10,7 @@
 import type { Context, Hono } from 'hono';
 import { ConfigError, loadConfig } from '../shared/config/load';
 import type { ResolvedConfig } from '../shared/config/schema';
-import { configFromForm, formFromConfig, KITS, starterForm, TeamFormSchema } from '../shared/kits';
+import { configFromForm, formFromConfig, KITS, SEASON_NAMES, starterForm, TeamFormSchema } from '../shared/kits';
 import { HOME_TEAM, TeamIdSchema, teamIdFrom } from '../shared/teams';
 import { issues } from '../shared/roster';
 import { seasonFor } from '../shared/season';
@@ -98,7 +98,8 @@ export function registerTeamRoutes(
     if (!name || name.length > 40 || !kit) return fail(c, 400, 'Send a team name (up to 40 characters) and a kit: FTC or FLL.');
     const id = TeamIdSchema.safeParse(typeof b?.id === 'string' && b.id ? b.id : teamIdFrom(name));
     if (!id.success) return fail(c, 400, issues(id.error).join('; '));
-    const season = home.season ?? { id: seasonFor(home, new Date().toISOString().slice(0, 10)).id, name: 'Season' };
+    const seasonId = home.season?.id ?? seasonFor(home, new Date().toISOString().slice(0, 10)).id;
+    const season = { id: seasonId, name: SEASON_NAMES[kit][seasonId] ?? ((kit === home.team.program && home.season?.name) || 'Season') };
     const raw = configFromForm(starterForm(kit, name, season));
     try {
       loadConfig(raw);

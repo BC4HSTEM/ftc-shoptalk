@@ -12,7 +12,8 @@ import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../shared/commits';
 import { resolveRobotId } from '../shared/robots';
 import { parseMeasurement } from '../shared/measurements';
-import { buildNotebook, type NotebookEntry } from '../shared/notebook';
+import { buildNotebook, type NotebookCapture, type NotebookEntry } from '../shared/notebook';
+import { judgingHtml, judgingSummary } from '../shared/rubric';
 import { ListenPieceSchema } from '../shared/listen';
 import { canvaCsv, canvaPages, notepadHtml } from '../shared/canva';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
@@ -491,6 +492,7 @@ app.get('/api/config', (c) =>
     process: conf(c).process,
     robots: conf(c).robots,
     subsystems: conf(c).subsystems,
+    missions: conf(c).missions,
     timers: conf(c).timers,
     capture: conf(c).capture,
     quest: conf(c).quest,
@@ -522,10 +524,10 @@ app.post('/api/captures', async (c) => {
   if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster (that person is not on it, or was removed)'] }, 400);
   const { meta } = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO captures
-       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, video_count, team_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, video_count, team_id, missions)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count, r.video_count, tid(c))
+    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count, r.video_count, tid(c), r.missions)
     .run();
 
   // The phone then asks for the PARTY draft (POST .../draft): a typed note now, a voice note once its words arrive.
@@ -779,6 +781,23 @@ app.get('/api/admin/export/:file{(canva\\.csv|notepad\\.html)}', async (c) => {
   });
 });
 
+/**
+ * FLL Challenge: the season's notes filed under the rubric rows (src/shared/rubric.ts), as a page to print or save as
+ * PDF before the judging session. Joined devices, like the notebook.
+ */
+app.get('/api/export/judging.html', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  const captures = (await loadEntries(c, q)).filter((e): e is NotebookCapture => e.kind === 'capture');
+  const s0 = conf(c).season;
+  const season = s0?.id === q.season ? s0 : { id: q.season, name: q.season };
+  return c.body(judgingHtml(judgingSummary(captures, conf(c)), season, conf(c)), 200, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    'cache-control': 'no-store',
+  });
+});
+
 const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-DD';
 type NotebookQuery = { season: string; from: string; to: string };
 
@@ -799,7 +818,7 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
   const [caps, comms, meas] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
-              video_count, party, party_flags, party_model, party_checked_by, published_at
+              video_count, party, party_flags, party_model, party_checked_by, published_at, missions
          FROM captures WHERE team_id = ? AND season = ? AND session_date BETWEEN ? AND ?`,
     )
       .bind(tid(c), season, from, to)
@@ -840,6 +859,7 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
         ? (media.get(String(r.id)) ?? []).filter((m) => m.kind === 'photo' && m.approvedAt).map((m) => `${base}/api/public/photos/${r.id}/${m.n}`)
         : [],
       publishedAt: (r.published_at as string) ?? null,
+      missions: JSON.parse(String(r.missions ?? '[]')) as string[],
       party: r.party
         ? {
             steps: JSON.parse(String(r.party)) as Record<string, string>,

@@ -10,6 +10,8 @@ import type { TeamSummary } from '../shared/teams';
 import type { Kit, TeamForm } from '../shared/kits';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
+  /** FLL Challenge: the season's missions (missing in a config saved before teams existed). */
+  missions?: ResolvedConfig['missions'];
   /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
   quest?: ResolvedConfig['quest'];
   photoStorage: boolean;
