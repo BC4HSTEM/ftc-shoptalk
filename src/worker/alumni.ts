@@ -6,6 +6,7 @@
  * - /api/alumni/board: the alumni list, for a joined team phone or a signed-in alumnus.
  * - /api/admin/alumni/*: mentors (the team middleware in index.ts checks that before these run).
  */
+import type { Team } from './teams';
 import type { Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { ATTEMPT_LIMIT, ATTEMPT_WINDOW_SECONDS, newPin, newToken, sameSecret, sha256, type AttemptKind, type AuthStore, type Who } from './auth';
@@ -28,7 +29,7 @@ export const ALUMNI_SESSION_DAYS = 60;
 
 type AppEnv = {
   Bindings: { DB: D1Database; MEDIA?: R2Bucket; ALUMNI_NOTIFY_URL?: unknown; ALUMNI_NOTIFY_TOKEN?: unknown };
-  Variables: { who: Who };
+  Variables: { who: Who; team: Team };
 };
 type C = Context<AppEnv>;
 type Status = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 503;

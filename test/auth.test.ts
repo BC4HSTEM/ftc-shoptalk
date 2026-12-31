@@ -52,6 +52,10 @@ function memoryStore() {
       const s = sessions.get(h);
       if (s) s.lastSeen = now;
     },
+    async setTeam(h, teamId) {
+      const s = sessions.get(h);
+      if (s) Object.assign(s, { teamId, accessPerson: null, accessUntil: null });
+    },
     async setMentorUntil(h, until) {
       const s = sessions.get(h);
       if (s) s.mentorUntil = until;
@@ -162,7 +166,7 @@ describe('join', () => {
 describe('whoIs', () => {
   it('knows a joined phone as a member', async () => {
     const { store, token } = await joined();
-    expect(await whoIs(store, token, later(1000))).toEqual({ role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null });
+    expect(await whoIs(store, token, later(1000))).toEqual({ team: 'home', role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null });
   });
   it('does not know a missing or made-up cookie', async () => {
     const { store } = await joined();

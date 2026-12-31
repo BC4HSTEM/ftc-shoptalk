@@ -26,6 +26,10 @@ import { registerAlumniRoutes } from './alumni';
 import { registerMemberRoutes } from './members';
 import { registerPointsRoutes } from './points';
 import { questGithub } from './questEvents';
+import { allTeams, forgetTeams, summary, teamById, type Team } from './teams';
+import { HOME_TEAM } from '../shared/teams';
+import { registerTeamRoutes } from './teamEditor';
+import { KIT_WORDS } from '../shared/kits';
 import { GithubEventSchema, SideQuestAskSchema } from '../shared/questEvents';
 
 export interface Env {
@@ -34,13 +38,13 @@ export interface Env {
   MEDIA?: R2Bucket;
   /** Optional. Workers AI, for the "workers-ai" summarizer plug-in (PARTY drafts). */
   AI?: Ai;
-  /** Worker secrets, set with `npx wrangler secret put <NAME>`. Their names come from the config. */
+  /** Worker secrets, set with `npx wrangler secret put <NAME>`. Their names come from the conf(c). */
   [secret: string]: unknown;
 }
 
 // Validated once per Worker instance. A broken config fails loudly on the first request
 // (and earlier: `npm run check-config` runs in CI and before every deploy).
-const config = loadConfig(rawConfig);
+const home = loadConfig(rawConfig);
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 /** A short video (30 s at about 2.5 Mbps is ~10 MB); phones' own camera files can be larger. */
@@ -48,10 +52,11 @@ const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 const VIDEO_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 type MediaKind = 'photo' | 'video';
 const isKind = (k: string): k is MediaKind => k === 'photo' || k === 'video';
+const currentSeason = (cfg: typeof home) => seasonFor(cfg, sessionDate(new Date().toISOString(), cfg.team.timezone)).id;
 
-const joinCodePlugin = config.plugins.auth.find((a) => a.type === 'join-code');
+const joinCodePlugin = home.plugins.auth.find((a) => a.type === 'join-code');
 
-type Vars = { who: Who };
+type Vars = { who: Who; team: Team };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
 
 export const app = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -71,14 +76,50 @@ async function readJson(c: C): Promise<Record<string, unknown> | null> {
   }
 }
 
+
+// ---------------------------------------------------------------- every request: which device, which team
+
+/** The team this request works on (src/worker/teams.ts), its id, and its settings. */
+const team = (c: C) => c.get('team');
+const tid = (c: C) => c.get('team').id;
+const conf = (c: C) => c.get('team').config;
+
+// /api/public/* is open: it serves only the notebook entries a mentor published to the team website.
+// /api/game is open: it only repeats the game publisher's public document versions, and the team's
+// email alert script (docs/game-watch-email.gs) reads it without a session.
+// /api/teams lists team names and logos for the team picker on a new device.
+const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/game', '/api/teams']);
+
+app.use('/api/*', async (c, next) => {
+  const path = c.req.path;
+  // The season repo's GitHub Action belongs to the home team (shoptalk.config.json).
+  const ingest = path.startsWith('/api/ingest/');
+  const who = ingest ? null : await whoIs(store(c), token(c));
+  // A joined device works on its own team; open pages (the website) name one with ?team=, else home.
+  const t = await teamById(c.env.DB, home, ingest ? HOME_TEAM : (who?.team ?? c.req.query('team') ?? HOME_TEAM));
+  if (!t) return fail(c, { status: 404, error: 'No such team.' });
+  c.set('team', t);
+  if (who) c.set('who', who);
+  // /api/alumni/* checks its own sign-in (src/worker/alumni.ts): alumni don't join the team.
+  if (ingest || OPEN.has(path) || path.startsWith('/api/public/') || path.startsWith('/api/alumni/') || /^\/api\/teams\/[^/]+\/logo$/.test(path)) return next();
+  if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
+  if (path.startsWith('/api/admin/') && who.role !== 'mentor') {
+    // A personal PIN opens only the areas a mentor gave that person (src/shared/access.ts).
+    const area = areaForAdminPath(path);
+    if (!area || !who.areas.includes(area)) return fail(c, { status: 403, error: 'Mentors only. Unlock with the mentor PIN, or your own PIN if a mentor gave you one.' });
+  }
+  return next();
+});
+
 // ---------------------------------------------------------------- open to everyone
 
 /** Who this phone is. Never fails, so the app can decide whether to show the join screen. */
 app.get('/api/me', async (c) => {
-  const who = await whoIs(store(c), token(c));
+  const who = c.get('who') as Who | undefined;
   return c.json({
     ok: true,
     joined: Boolean(who),
+    team: who ? summary(team(c)) : null,
     role: who?.role ?? null,
     mentorUntil: who?.mentorUntil ?? null,
     areas: who?.areas ?? [],
@@ -92,7 +133,11 @@ app.get('/api/me', async (c) => {
 app.post('/api/join', async (c) => {
   const body = await readJson(c);
   const label = (c.req.header('user-agent') ?? '').slice(0, 120) || null;
-  const r = await join(store(c), { typed: body?.code, joinCode: secret(c, joinCodePlugin?.codeSecret), ip: ip(c), label });
+  // Which team this device is for. With only one team, it needn't be named.
+  const active = [...(await allTeams(c.env.DB, home)).values()].filter((t) => t.active);
+  const picked = typeof body?.team === 'string' ? active.find((t) => t.id === body.team) : active.length === 1 ? active[0] : undefined;
+  if (!picked) return fail(c, { status: 400, error: 'Pick your team first.' });
+  const r = await join(store(c), { typed: body?.code, joinCode: secret(c, joinCodePlugin?.codeSecret), ip: ip(c), label, teamId: picked.id });
   if (!r.ok) return fail(c, r);
   setCookie(c, SESSION_COOKIE, r.token, {
     httpOnly: true,
@@ -101,14 +146,14 @@ app.post('/api/join', async (c) => {
     path: '/',
     expires: new Date(r.expiresAt),
   });
-  return c.json({ ok: true, role: 'member' });
+  return c.json({ ok: true, role: 'member', team: summary(picked) });
 });
 
 // ---------------------------------------------------------------- joined phones only
 
 // ---------------------------------------------------------------- GitHub Action (its own token, no cookie)
 
-const githubSource = config.plugins.sources.find((s) => s.type === 'github');
+const githubSource = home.plugins.sources.find((s) => s.type === 'github');
 
 /** PARTY commits pushed by the season repo's GitHub Action. Re-sending the same commit is a no-op. */
 /** The GitHub Action's bearer token, or a reply explaining why not. */
@@ -134,7 +179,7 @@ app.post('/api/ingest/commits', async (c) => {
   const rows: CommitRow[] = [];
   const skipped: { sha: string; reason: string }[] = [];
   for (const commit of commits) {
-    const r = commitToRow(commit, repo, branch, config, githubSource?.branchRobots);
+    const r = commitToRow(commit, repo, branch, conf(c), githubSource?.branchRobots);
     if (r.ok) rows.push(r.row);
     else skipped.push({ sha: r.sha, reason: r.reason });
   }
@@ -163,18 +208,18 @@ app.post('/api/ingest/profiles', async (c) => {
   const parsed = ProfileIngestSchema.safeParse(await readJson(c));
   if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
   const { branch, sha, profiles } = parsed.data;
-  const today = sessionDate(new Date().toISOString(), config.team.timezone);
+  const today = sessionDate(new Date().toISOString(), conf(c).team.timezone);
   const result: { robotId: string; saved: boolean; reason?: string }[] = [];
   const branchRobots = githubSource?.branchRobots ?? {};
-  const owner = robotForBranch(branch, config, branchRobots);
+  const owner = robotForBranch(branch, conf(c), branchRobots);
   for (const { robotId: sentId, profile } of profiles) {
-    const robotId = resolveRobotId(sentId, config.robots) ?? sentId;
-    if (!config.robots.some((r) => r.id === robotId)) {
+    const robotId = resolveRobotId(sentId, conf(c).robots) ?? sentId;
+    if (!conf(c).robots.some((r) => r.id === robotId)) {
       result.push({ robotId, saved: false, reason: 'not a robot in shoptalk.config.json' });
       continue;
     }
     const have = await c.env.DB.prepare('SELECT branch FROM robot_profiles WHERE robot_id = ?').bind(robotId).first<{ branch: string }>();
-    if (have && profileTrust(have.branch, robotId, robotForBranch(have.branch, config, branchRobots)) > profileTrust(branch, robotId, owner)) {
+    if (have && profileTrust(have.branch, robotId, robotForBranch(have.branch, conf(c), branchRobots)) > profileTrust(branch, robotId, owner)) {
       result.push({ robotId, saved: false, reason: `keeping the copy from ${have.branch}` });
       continue;
     }
@@ -183,7 +228,7 @@ app.post('/api/ingest/profiles', async (c) => {
        ON CONFLICT (robot_id) DO UPDATE SET season = excluded.season, branch = excluded.branch, sha = excluded.sha,
          profile = excluded.profile, updated_at = datetime('now')`,
     )
-      .bind(robotId, seasonFor(config, today).id, branch, sha ?? null, JSON.stringify(profile))
+      .bind(robotId, seasonFor(conf(c), today).id, branch, sha ?? null, JSON.stringify(profile))
       .run();
     result.push({ robotId, saved: true });
   }
@@ -192,7 +237,7 @@ app.post('/api/ingest/profiles', async (c) => {
 
 // ShopTalk Quest Q2 (docs/quest.md): the season repo's GitHub Action reports pushes, pull requests, reviews and CI
 // results on quest branches. A pull request from a task branch moves the task to review; merged, to done.
-const questGh = questGithub(config.robots, config.quest.branchRoot);
+const questGh = questGithub(home.robots, home.quest.branchRoot);
 const wrongRepo = (repo: string) => !!githubSource && githubSource.repo.toLowerCase() !== repo.toLowerCase();
 
 app.post('/api/ingest/github', async (c) => {
@@ -222,14 +267,14 @@ app.post('/api/ingest/side-quest', async (c) => {
 app.get('/api/ingest/quest-branches', async (c) => {
   const denied = await checkIngest(c);
   if (denied) return denied;
-  const { results } = await c.env.DB.prepare("SELECT robot_id AS robotId, slug, kind FROM quests WHERE kind = 'team' AND status = 'open' ORDER BY id").all<{
+  const { results } = await c.env.DB.prepare("SELECT robot_id AS robotId, slug, kind FROM quests WHERE team_id = 'home' AND kind = 'team' AND status = 'open' ORDER BY id").all<{
     robotId: string;
     slug: string;
     kind: 'team';
   }>();
   const branches = results.flatMap((q) => {
-    const robot = config.robots.find((r) => r.id === q.robotId);
-    return robot ? [{ branch: questBranch(robot, q, config.quest.branchRoot), base: questBase(robot, config.quest.branchRoot) }] : [];
+    const robot = conf(c).robots.find((r) => r.id === q.robotId);
+    return robot ? [{ branch: questBranch(robot, q, conf(c).quest.branchRoot), base: questBase(robot, conf(c).quest.branchRoot) }] : [];
   });
   return c.json({ ok: true, repo: githubSource?.repo ?? null, branches });
 });
@@ -242,28 +287,17 @@ async function sameToken(a: string, b: string) {
   return diff === 0 && a.length > 0;
 }
 
-// /api/public/* is open: it serves only the notebook entries a mentor published to the team website.
-// /api/game is open: it only repeats the game publisher's public document versions, and the team's
-// email alert script (docs/game-watch-email.gs) reads it without a session.
-const OPEN = new Set(['/api/health', '/api/config', '/api/me', '/api/join', '/api/ingest/commits', '/api/ingest/profiles', '/api/ingest/github', '/api/ingest/side-quest', '/api/ingest/quest-branches', '/api/game']);
-
-app.use('/api/*', async (c, next) => {
-  // /api/alumni/* checks its own sign-in (src/worker/alumni.ts): alumni don't join the team.
-  if (OPEN.has(c.req.path) || c.req.path.startsWith('/api/public/') || c.req.path.startsWith('/api/alumni/')) return next();
-  const who = await whoIs(store(c), token(c));
-  if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
-  c.set('who', who);
-  if (c.req.path.startsWith('/api/admin/') && who.role !== 'mentor') {
-    // A personal PIN opens only the areas a mentor gave that person (src/shared/access.ts).
-    const area = areaForAdminPath(c.req.path);
-    if (!area || !who.areas.includes(area)) return fail(c, { status: 403, error: 'Mentors only. Unlock with the mentor PIN, or your own PIN if a mentor gave you one.' });
-  }
-  return next();
-});
-
 // ShopTalk Quest: coding challenges (docs/quest.md). After the middleware, so every route needs a joined device.
-registerQuestRoutes(app, config.robots, config.quest.branchRoot, (c) =>
-  makePlanner((c.env as Env).AI, summarizerOn(config, c.env as Env), githubSource?.repo),
+// Quests need the team's code in GitHub, which only the home team has so far.
+const questsHere = async (c: C, next: () => Promise<void>) =>
+  tid(c) === HOME_TEAM ? next() : fail(c, { status: 404, error: 'Quests are for teams whose code is in GitHub. This team has none yet.' });
+app.use('/api/quests', questsHere);
+app.use('/api/quests/*', questsHere);
+app.use('/api/quest-series', questsHere);
+app.use('/api/admin/quests/*', questsHere);
+app.use('/api/admin/quest-series', questsHere);
+registerQuestRoutes(app, home.robots, home.quest.branchRoot, (c) =>
+  makePlanner((c.env as Env).AI, summarizerOn(home, c.env as Env), githubSource?.repo),
 );
 
 // Team member profiles (docs/team.md): joined devices; /api/admin/members/* is mentors only.
@@ -271,9 +305,13 @@ registerMemberRoutes(app);
 
 // Team points (docs/points.md): progress for each person, totals by robot and topic; /api/public/points has no names.
 registerPointsRoutes(app, {
-  steps: config.process.steps,
-  currentSeason: () => seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id,
+  steps: (c) => conf(c as C).process.steps,
+  currentSeason: (c) => currentSeason(conf(c as C)),
+  team: (c) => tid(c as C),
 });
+
+// Teams (docs/teams.md): the team picker, team logos, switching teams, and the team editor for program admins.
+registerTeamRoutes(app, { home, store, token });
 
 // Alumni (docs/alumni.md): /api/alumni/* passes the middleware above; /api/admin/alumni/* is mentors only.
 registerAlumniRoutes(app, {
@@ -319,7 +357,7 @@ const toAdminPerson = (r: Record<string, unknown>) => ({
 
 /** Names to pick from on the capture screen: active people only. */
 app.get('/api/roster', async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT ${ROSTER_COLS} FROM roster WHERE active = 1 ORDER BY name COLLATE NOCASE`).all();
+  const { results } = await c.env.DB.prepare(`SELECT ${ROSTER_COLS} FROM roster WHERE team_id = ? AND active = 1 ORDER BY name COLLATE NOCASE`).bind(tid(c)).all();
   return c.json({ ok: true, people: results.map(toPerson) });
 });
 
@@ -348,7 +386,7 @@ app.post('/api/admin/listen/pieces', async (c) => {
 });
 
 app.get('/api/admin/roster', async (c) => {
-  const { results } = await c.env.DB.prepare(`SELECT ${ADMIN_ROSTER_COLS} FROM roster ORDER BY active DESC, name COLLATE NOCASE`).all();
+  const { results } = await c.env.DB.prepare(`SELECT ${ADMIN_ROSTER_COLS} FROM roster WHERE team_id = ? ORDER BY active DESC, name COLLATE NOCASE`).bind(tid(c)).all();
   return c.json({ ok: true, people: results.map(toAdminPerson) });
 });
 
@@ -356,8 +394,8 @@ app.post('/api/admin/roster', async (c) => {
   const parsed = NewPersonSchema.safeParse(await readJson(c));
   if (!parsed.success) return c.json({ ok: false, errors: issues(parsed.error) }, 400);
   const { name, role } = parsed.data;
-  const row = await c.env.DB.prepare(`INSERT INTO roster (name, role) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING ${ROSTER_COLS}`)
-    .bind(name, role)
+  const row = await c.env.DB.prepare(`INSERT INTO roster (name, role, team_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${ROSTER_COLS}`)
+    .bind(name, role, tid(c))
     .first();
   if (!row) return fail(c, { status: 409, error: `"${name}" is already on the roster. Add a nickname or initial to tell them apart.` });
   return c.json({ ok: true, person: toPerson(row) }, 201);
@@ -372,7 +410,7 @@ app.patch('/api/admin/roster/:id', async (c) => {
     const row = await c.env.DB.prepare(
       `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active), areas = COALESCE(?, areas),
               github_login = CASE WHEN ? THEN ? ELSE github_login END
-       WHERE id = ? RETURNING ${ADMIN_ROSTER_COLS}`,
+       WHERE id = ? AND team_id = ? RETURNING ${ADMIN_ROSTER_COLS}`,
     )
       .bind(
         p.name ?? null,
@@ -382,6 +420,7 @@ app.patch('/api/admin/roster/:id', async (c) => {
         p.githubLogin === undefined ? 0 : 1,
         p.githubLogin || null,
         id,
+        tid(c),
       )
       .first();
     if (!row) return fail(c, { status: 404, error: 'No one with that id on the roster.' });
@@ -395,7 +434,7 @@ app.patch('/api/admin/roster/:id', async (c) => {
 
 /** Mentors: whether the team's starting PIN is set (never the PIN: only its hash is kept). */
 app.get('/api/admin/starting-pin', async (c) => {
-  const row = await c.env.DB.prepare("SELECT 1 FROM team_settings WHERE key = 'starting_pin_hash'").first();
+  const row = await c.env.DB.prepare("SELECT 1 FROM team_values WHERE team_id = ? AND key = 'starting_pin_hash'").bind(tid(c)).first();
   return c.json({ ok: true, set: Boolean(row) });
 });
 /**
@@ -406,8 +445,10 @@ app.put('/api/admin/starting-pin', async (c) => {
   const body = await readJson(c);
   const pin = typeof body?.pin === 'string' ? body.pin.trim() : '';
   if (!new RegExp(`^\\d{${PIN_DIGITS}}$`).test(pin)) return fail(c, { status: 400, error: `The starting PIN must be ${PIN_DIGITS} digits.` });
-  await c.env.DB.prepare("INSERT INTO team_settings (key, value) VALUES ('starting_pin_hash', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
-    .bind(await startingPinHash(pin))
+  await c.env.DB.prepare(
+    "INSERT INTO team_values (team_id, key, value) VALUES (?, 'starting_pin_hash', ?) ON CONFLICT (team_id, key) DO UPDATE SET value = excluded.value",
+  )
+    .bind(tid(c), await startingPinHash(pin))
     .run();
   return c.json({ ok: true, set: true });
 });
@@ -418,7 +459,7 @@ app.put('/api/admin/starting-pin', async (c) => {
 app.delete('/api/admin/roster/:id/pin', async (c) => {
   const id = Number(c.req.param('id'));
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE roster SET pin_hash = NULL WHERE id = ?').bind(id),
+    c.env.DB.prepare('UPDATE roster SET pin_hash = NULL WHERE id = ? AND team_id = ?').bind(id, tid(c)),
     c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
   ]);
   return c.json({ ok: true });
@@ -429,34 +470,39 @@ app.get('/api/admin/sessions', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT s.token_hash AS id, s.label, s.created_at AS createdAt, s.last_seen AS lastSeen, s.expires_at AS expiresAt,
             s.mentor_until AS mentorUntil, s.access_until AS accessUntil, r.name AS accessName
-       FROM sessions s LEFT JOIN roster r ON r.id = s.access_person ORDER BY s.last_seen DESC`,
-  ).all();
+       FROM sessions s LEFT JOIN roster r ON r.id = s.access_person WHERE s.team_id = ? ORDER BY s.last_seen DESC`,
+  )
+    .bind(tid(c))
+    .all();
   const mine = await sha256(token(c) ?? '');
   return c.json({ ok: true, sessions: results.map((r) => ({ ...r, current: r.id === mine })) });
 });
 app.delete('/api/admin/sessions/:id', async (c) => {
-  await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(c.req.param('id')).run();
+  await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ? AND team_id = ?').bind(c.req.param('id'), tid(c)).run();
   return c.json({ ok: true });
 });
 
-app.get('/api/health', (c) => c.json({ ok: true, team: config.team.name, process: acronym(config) }));
+app.get('/api/health', (c) => c.json({ ok: true, team: conf(c).team.name, process: acronym(conf(c)) }));
 
 /** Public, secret-free view of the team config for the phone app. */
 app.get('/api/config', (c) =>
   c.json({
-    team: config.team,
-    process: config.process,
-    robots: config.robots,
-    subsystems: config.subsystems,
-    timers: config.timers,
-    capture: config.capture,
-    quest: config.quest,
-    auth: config.plugins.auth.map((a) => a.type),
+    team: { ...conf(c).team, id: tid(c), logo: summary(team(c)).logo },
+    process: conf(c).process,
+    robots: conf(c).robots,
+    subsystems: conf(c).subsystems,
+    timers: conf(c).timers,
+    capture: conf(c).capture,
+    quest: conf(c).quest,
+    auth: conf(c).plugins.auth.map((a) => a.type),
     joinCodeSet: Boolean(secret(c, joinCodePlugin?.codeSecret)),
-    transcriber: config.plugins.transcriber.type,
-    speechModel: config.plugins.transcriber.type === 'browser-whisper' ? config.plugins.transcriber.model : null,
+    transcriber: conf(c).plugins.transcriber.type,
+    speechModel: conf(c).plugins.transcriber.type === 'browser-whisper' ? conf(c).plugins.transcriber.model : null,
     photoStorage: Boolean(c.env.MEDIA),
-    aiDrafts: Boolean(summarizerOn(config, c.env)),
+    aiDrafts: Boolean(summarizerOn(conf(c), c.env)),
+    // Quests and Game Watch need GitHub and a watched game page, which only the home team has so far.
+    features: { quests: tid(c) === HOME_TEAM, gameWatch: tid(c) === HOME_TEAM && Boolean(conf(c).gameWatch) },
+    words: KIT_WORDS[conf(c).team.program === 'FLL' ? 'FLL' : 'FTC'],
   }),
 );
 
@@ -468,18 +514,18 @@ app.post('/api/captures', async (c) => {
   } catch {
     return c.json({ ok: false, errors: ['Body must be JSON'] }, 400);
   }
-  const result = parseCapture(body, config);
+  const result = parseCapture(body, conf(c));
   if (!result.ok) return c.json({ ok: false, errors: result.errors }, 400);
 
   const r = result.row;
-  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(r.author_id).first<{ name: string }>();
+  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND team_id = ? AND active = 1').bind(r.author_id, tid(c)).first<{ name: string }>();
   if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster (that person is not on it, or was removed)'] }, 400);
   const { meta } = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO captures
-       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, video_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, video_count, team_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count, r.video_count)
+    .bind(r.id, r.robot_id, r.subsystem_id, r.step_id, person.name, r.author_id, r.captured_at, r.session_date, r.season, r.track, r.note, r.has_audio, r.photo_count, r.video_count, tid(c))
     .run();
 
   // The phone then asks for the PARTY draft (POST .../draft): a typed note now, a voice note once its words arrive.
@@ -495,9 +541,9 @@ app.put('/api/captures/:id/transcript', async (c) => {
   const text = typeof body?.text === 'string' ? body.text.trim() : null;
   if (text === null || text.length > 10_000) return fail(c, { status: 400, error: 'Send { "text": "..." } (at most 10,000 characters).' });
   const { meta } = await c.env.DB.prepare(
-    `UPDATE captures SET transcript = ?, status = CASE WHEN status = 'received' THEN 'transcribed' ELSE status END WHERE id = ?`,
+    `UPDATE captures SET transcript = ?, status = CASE WHEN status = 'received' THEN 'transcribed' ELSE status END WHERE id = ? AND team_id = ?`,
   )
-    .bind(text, c.req.param('id'))
+    .bind(text, c.req.param('id'), tid(c))
     .run();
   if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture. Send the capture first.' });
   return c.json({ ok: true });
@@ -510,7 +556,7 @@ app.put('/api/captures/:id/transcript', async (c) => {
 app.put('/api/captures/:id/party', async (c) => {
   const body = await readJson(c);
   const steps = body?.steps as Record<string, unknown> | undefined;
-  const ids = config.process.steps.map((s) => s.id);
+  const ids = conf(c).process.steps.map((s) => s.id);
   if (!steps || typeof steps !== 'object' || Object.keys(steps).some((k) => !ids.includes(k)))
     return fail(c, { status: 400, error: `Send { steps: { ${ids.join(', ')} }, checkedById }.` });
   const clean: Record<string, string> = {};
@@ -522,14 +568,14 @@ app.put('/api/captures/:id/party', async (c) => {
   if (!Object.values(clean).some(Boolean)) return fail(c, { status: 400, error: 'Write at least one step.' });
   const checkedById = Number(body?.checkedById);
   const person = Number.isInteger(checkedById)
-    ? await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(checkedById).first<{ name: string }>()
+    ? await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND team_id = ? AND active = 1').bind(checkedById, tid(c)).first<{ name: string }>()
     : null;
   if (!person) return fail(c, { status: 400, error: 'Pick your name from the roster first.' });
   const at = new Date().toISOString();
   const { meta } = await c.env.DB.prepare(
-    `UPDATE captures SET party = ?, party_flags = '[]', party_error = NULL, party_checked_by = ?, party_checked_at = ? WHERE id = ?`,
+    `UPDATE captures SET party = ?, party_flags = '[]', party_error = NULL, party_checked_by = ?, party_checked_at = ? WHERE id = ? AND team_id = ?`,
   )
-    .bind(JSON.stringify(clean), person.name, at, c.req.param('id'))
+    .bind(JSON.stringify(clean), person.name, at, c.req.param('id'), tid(c))
     .run();
   if (!meta.changes) return fail(c, { status: 404, error: 'Unknown capture.' });
   return c.json({ ok: true, party: { steps: clean, flags: [], checkedBy: person.name, checkedAt: at } });
@@ -537,8 +583,8 @@ app.put('/api/captures/:id/party', async (c) => {
 
 /** The PARTY draft of a capture, for the notebook. */
 async function partyOf(c: C, id: string) {
-  const r = await c.env.DB.prepare('SELECT party, party_flags, party_model, party_error, party_checked_by FROM captures WHERE id = ?')
-    .bind(id)
+  const r = await c.env.DB.prepare('SELECT party, party_flags, party_model, party_error, party_checked_by FROM captures WHERE id = ? AND team_id = ?')
+    .bind(id, tid(c))
     .first<Record<string, string | null>>();
   if (!r) return null;
   const party = r.party
@@ -553,8 +599,9 @@ async function partyOf(c: C, id: string) {
  * or a checked entry; a note nobody asked about is drafted by the scheduled check instead.
  */
 app.post('/api/captures/:id/draft', async (c) => {
-  if (!summarizerOn(config, c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
-  await draftParty(c.env, config, c.req.param('id'));
+  if (!summarizerOn(conf(c), c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
+  if (!(await partyOf(c, c.req.param('id')))) return fail(c, { status: 404, error: 'Unknown capture.' });
+  await draftParty(c.env, conf(c), c.req.param('id'));
   const r = await partyOf(c, c.req.param('id'));
   if (!r) return fail(c, { status: 404, error: 'Unknown capture.' });
   return c.json({ ok: !r.error, ...r });
@@ -562,9 +609,10 @@ app.post('/api/captures/:id/draft', async (c) => {
 
 /** Mentors: draft (or redraft) a capture's PARTY entry now, and wait for it. */
 app.post('/api/admin/captures/:id/party', async (c) => {
-  if (!summarizerOn(config, c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
-  await draftParty(c.env, config, c.req.param('id'), undefined, { force: true });
-  const r = await c.env.DB.prepare('SELECT party, party_flags, party_error FROM captures WHERE id = ?').bind(c.req.param('id')).first<Record<string, string | null>>();
+  if (!summarizerOn(conf(c), c.env)) return fail(c, { status: 400, error: 'The AI summarizer is off for this team.' });
+  if (!(await partyOf(c, c.req.param('id')))) return fail(c, { status: 404, error: 'Unknown capture.' });
+  await draftParty(c.env, conf(c), c.req.param('id'), undefined, { force: true });
+  const r = await c.env.DB.prepare('SELECT party, party_flags, party_error FROM captures WHERE id = ? AND team_id = ?').bind(c.req.param('id'), tid(c)).first<Record<string, string | null>>();
   if (!r) return fail(c, { status: 404, error: 'Unknown capture.' });
   return c.json({ ok: !r.party_error, party: r.party ? JSON.parse(r.party) : null, flags: JSON.parse(r.party_flags ?? '[]'), error: r.party_error });
 });
@@ -574,11 +622,11 @@ app.put('/api/admin/captures/:id/publish', async (c) => {
   const body = await readJson(c);
   if (typeof body?.published !== 'boolean') return fail(c, { status: 400, error: 'Send { published: true } or { published: false }.' });
   const id = c.req.param('id');
-  const row = await c.env.DB.prepare('SELECT note, transcript, party FROM captures WHERE id = ?').bind(id).first<Record<string, string | null>>();
+  const row = await c.env.DB.prepare('SELECT note, transcript, party FROM captures WHERE id = ? AND team_id = ?').bind(id, tid(c)).first<Record<string, string | null>>();
   if (!row) return fail(c, { status: 404, error: 'Unknown capture.' });
   if (body.published && !row.note && !row.transcript && !row.party) return fail(c, { status: 400, error: 'Nothing to publish yet: the note has no words.' });
   const at = body.published ? new Date().toISOString() : null;
-  await c.env.DB.prepare('UPDATE captures SET published_at = ? WHERE id = ?').bind(at, id).run();
+  await c.env.DB.prepare('UPDATE captures SET published_at = ? WHERE id = ? AND team_id = ?').bind(at, id, tid(c)).run();
   return c.json({ ok: true, publishedAt: at });
 });
 
@@ -596,7 +644,7 @@ app.put('/api/captures/:id/:kind{(photos|videos)}/:n', async (c) => {
   const id = c.req.param('id');
   const kind: MediaKind = c.req.param('kind') === 'videos' ? 'video' : 'photo';
   const n = Number(c.req.param('n'));
-  const row = await c.env.DB.prepare('SELECT photo_count, video_count FROM captures WHERE id = ?').bind(id).first<{ photo_count: number; video_count: number }>();
+  const row = await c.env.DB.prepare('SELECT photo_count, video_count FROM captures WHERE id = ? AND team_id = ?').bind(id, tid(c)).first<{ photo_count: number; video_count: number }>();
   if (!row) return c.json({ ok: false, error: 'Unknown capture. Send the capture first.' }, 404);
   const count = kind === 'video' ? row.video_count : row.photo_count;
   if (!Number.isInteger(n) || n < 0 || n >= count) return c.json({ ok: false, error: `Bad ${kind} number` }, 400);
@@ -640,8 +688,9 @@ app.patch('/api/admin/media/:id/:kind/:n', async (c) => {
   const kind = c.req.param('kind');
   if (!isKind(kind)) return fail(c, { status: 404, error: 'Not found.' });
   const at = body.approved ? new Date().toISOString() : null;
-  const { meta } = await c.env.DB.prepare('UPDATE capture_media SET approved_at = ?, approved_by = ? WHERE capture_id = ? AND kind = ? AND n = ?')
-    .bind(at, at ? 'mentor' : null, c.req.param('id'), kind, Number(c.req.param('n')))
+  const { meta } = await c.env.DB.prepare('UPDATE capture_media SET approved_at = ?, approved_by = ? WHERE capture_id = ? AND kind = ? AND n = ? AND capture_id IN (SELECT id FROM captures WHERE team_id = ?)',
+  )
+    .bind(at, at ? 'mentor' : null, c.req.param('id'), kind, Number(c.req.param('n')), tid(c))
     .run();
   if (!meta.changes) return fail(c, { status: 404, error: 'No such photo or video.' });
   return c.json({ ok: true, approvedAt: at });
@@ -649,14 +698,14 @@ app.patch('/api/admin/media/:id/:kind/:n', async (c) => {
 
 /** PARTY commits for one practice day (defaults to today in the team time zone). */
 app.get('/api/commits', async (c) => {
-  const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), config.team.timezone);
+  const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), conf(c).team.timezone);
   if (!isSessionDate(date)) return c.json({ ok: false, error: 'date must be YYYY-MM-DD' }, 400);
   const { results } = await c.env.DB.prepare(
     `SELECT sha, branch, robot_id AS robotId, subsystem_id AS subsystemId, area, step_id AS stepId, summary, sections,
             author, committed_at AS committedAt, url
-       FROM commits WHERE session_date = ? ORDER BY committed_at DESC`,
+       FROM commits WHERE team_id = ? AND session_date = ? ORDER BY committed_at DESC`,
   )
-    .bind(date)
+    .bind(tid(c), date)
     .all<Record<string, unknown> & { sections: string }>();
   return c.json({ ok: true, date, commits: results.map((r) => ({ ...r, sections: JSON.parse(r.sections) })) });
 });
@@ -666,12 +715,14 @@ app.get('/api/commits', async (c) => {
 /** Seasons that have entries, newest first, with the configured season always listed. */
 app.get('/api/seasons', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT season FROM captures WHERE season IS NOT NULL UNION SELECT season FROM commits ORDER BY season DESC`,
-  ).all<{ season: string }>();
+    `SELECT season FROM captures WHERE team_id = ?1 AND season IS NOT NULL UNION SELECT season FROM commits WHERE team_id = ?1 ORDER BY season DESC`,
+  )
+    .bind(tid(c))
+    .all<{ season: string }>();
   const ids = new Set(results.map((r) => r.season));
-  const current = seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone));
+  const current = seasonFor(conf(c), sessionDate(new Date().toISOString(), conf(c).team.timezone));
   ids.add(current.id);
-  const seasons = [...ids].sort().reverse().map((id) => (config.season?.id === id ? config.season : { id, name: id }));
+  const seasons = [...ids].sort().reverse().map((id) => (conf(c).season?.id === id ? conf(c).season : { id, name: id }));
   return c.json({ ok: true, current: current.id, seasons });
 });
 
@@ -691,8 +742,9 @@ app.get('/api/export/:file{notebook\\.(md|csv)}', async (c) => {
   if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
   const days = await loadNotebook(c, q);
   const format = c.req.param('file').endsWith('.md') ? 'md' : 'csv';
-  const season = config.season?.id === q.season ? config.season : { id: q.season, name: q.season };
-  const body = format === 'md' ? notebookMarkdown(days, season, config) : notebookCsv(days, config);
+  const s0 = conf(c).season;
+  const season = s0?.id === q.season ? s0 : { id: q.season, name: q.season };
+  const body = format === 'md' ? notebookMarkdown(days, season, conf(c)) : notebookCsv(days, conf(c));
   const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
   return c.body(body, 200, {
     'content-type': format === 'md' ? 'text/markdown; charset=utf-8' : 'text/csv; charset=utf-8',
@@ -708,17 +760,18 @@ app.get('/api/export/:file{notebook\\.(md|csv)}', async (c) => {
 app.get('/api/admin/export/:file{(canva\\.csv|notepad\\.html)}', async (c) => {
   const q = notebookQuery(c);
   if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
-  const pages = canvaPages(await loadEntries(c, q), config);
-  const season = config.season?.id === q.season ? config.season : { id: q.season, name: q.season };
+  const pages = canvaPages(await loadEntries(c, q), conf(c));
+  const s0 = conf(c).season;
+  const season = s0?.id === q.season ? s0 : { id: q.season, name: q.season };
   const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
   if (c.req.param('file') === 'canva.csv') {
-    return c.body(canvaCsv(pages, config), 200, {
+    return c.body(canvaCsv(pages, conf(c)), 200, {
       'content-type': 'text/csv; charset=utf-8',
       'content-disposition': `attachment; filename="notebook-canva-${q.season}${range}.csv"`,
       'cache-control': 'no-store',
     });
   }
-  return c.body(notepadHtml(pages, season, config), 200, {
+  return c.body(notepadHtml(pages, season, conf(c)), 200, {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy':
       "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'",
@@ -730,7 +783,7 @@ const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-
 type NotebookQuery = { season: string; from: string; to: string };
 
 function notebookQuery(c: C): NotebookQuery | null {
-  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const season = c.req.query('season') ?? seasonFor(conf(c), sessionDate(new Date().toISOString(), conf(c).team.timezone)).id;
   const from = c.req.query('from') || '0000-00-00';
   const to = c.req.query('to') || '9999-99-99';
   if (!/^\d{4}-\d{4}$/.test(season) || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return null;
@@ -738,7 +791,7 @@ function notebookQuery(c: C): NotebookQuery | null {
 }
 
 async function loadNotebook(c: C, q: NotebookQuery) {
-  return buildNotebook(await loadEntries(c, q), config);
+  return buildNotebook(await loadEntries(c, q), conf(c));
 }
 
 /** Every notebook entry of a season (or a date range inside it), ungrouped. */
@@ -747,21 +800,21 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
     c.env.DB.prepare(
       `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, track, note, transcript, has_audio, photo_count,
               video_count, party, party_flags, party_model, party_checked_by, published_at
-         FROM captures WHERE season = ? AND session_date BETWEEN ? AND ?`,
+         FROM captures WHERE team_id = ? AND season = ? AND session_date BETWEEN ? AND ?`,
     )
-      .bind(season, from, to)
+      .bind(tid(c), season, from, to)
       .all<Record<string, string | number | null>>(),
     c.env.DB.prepare(
       `SELECT sha, robot_id, subsystem_id, area, step_id, summary, sections, author, committed_at, url
-         FROM commits WHERE season = ? AND session_date BETWEEN ? AND ?`,
+         FROM commits WHERE team_id = ? AND season = ? AND session_date BETWEEN ? AND ?`,
     )
-      .bind(season, from, to)
+      .bind(tid(c), season, from, to)
       .all<Record<string, string | null>>(),
     c.env.DB.prepare(
       `SELECT id, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note, author, measured_at
-         FROM measurements WHERE season = ? AND session_date BETWEEN ? AND ?`,
+         FROM measurements WHERE team_id = ? AND season = ? AND session_date BETWEEN ? AND ?`,
     )
-      .bind(season, from, to)
+      .bind(tid(c), season, from, to)
       .all<Record<string, string | number | null>>(),
   ]);
   const media = await mediaFor(c, caps.results.map((r) => String(r.id)));
@@ -836,31 +889,31 @@ async function loadEntries(c: C, { season, from, to }: NotebookQuery): Promise<N
 
 /** Save a measurement. Idempotent like captures: the phone makes the id. */
 app.post('/api/measurements', async (c) => {
-  const result = parseMeasurement(await readJson(c), config);
+  const result = parseMeasurement(await readJson(c), conf(c));
   if (!result.ok) return c.json({ ok: false, errors: result.errors }, 400);
   const m = result.row;
-  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND active = 1').bind(m.author_id).first<{ name: string }>();
+  const person = await c.env.DB.prepare('SELECT name FROM roster WHERE id = ? AND team_id = ? AND active = 1').bind(m.author_id, tid(c)).first<{ name: string }>();
   if (!person) return c.json({ ok: false, errors: ['authorId: pick a name from the roster'] }, 400);
   const { meta } = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO measurements
        (id, season, kind, robot_id, subsystem_id, element, what, value, unit, target, tolerance, method, source, step_id, note,
-        author, author_id, measured_at, session_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        author, author_id, measured_at, session_date, team_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(m.id, m.season, m.kind, m.robot_id, m.subsystem_id, m.element, m.what, m.value, m.unit, m.target, m.tolerance, m.method, m.source,
-      m.step_id, m.note, person.name, m.author_id, m.measured_at, m.session_date)
+      m.step_id, m.note, person.name, m.author_id, m.measured_at, m.session_date, tid(c))
     .run();
   return c.json({ ok: true, id: m.id, created: meta.changes > 0 }, meta.changes > 0 ? 201 : 200);
 });
 
 /** A season's measurements, newest first, filtered by kind, robot or subsystem; plus field elements used so far. */
 app.get('/api/measurements', async (c) => {
-  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const season = c.req.query('season') ?? seasonFor(conf(c), sessionDate(new Date().toISOString(), conf(c).team.timezone)).id;
   const kind = c.req.query('kind');
   const robot = c.req.query('robot');
   const sub = c.req.query('subsystem');
-  const where = ['season = ?'];
-  const args: string[] = [season];
+  const where = ['team_id = ?', 'season = ?'];
+  const args: string[] = [tid(c), season];
   if (kind) (where.push('kind = ?'), args.push(kind));
   if (robot) (where.push('robot_id = ?'), args.push(robot));
   if (sub) (where.push('subsystem_id = ?'), args.push(sub));
@@ -872,21 +925,21 @@ app.get('/api/measurements', async (c) => {
     )
       .bind(...args)
       .all(),
-    c.env.DB.prepare(`SELECT DISTINCT element FROM measurements WHERE season = ? AND element IS NOT NULL ORDER BY element`).bind(season).all<{ element: string }>(),
+    c.env.DB.prepare(`SELECT DISTINCT element FROM measurements WHERE team_id = ? AND season = ? AND element IS NOT NULL ORDER BY element`).bind(tid(c), season).all<{ element: string }>(),
   ]);
   return c.json({ ok: true, season, measurements: list.results, elements: elements.results.map((e) => e.element) });
 });
 
 /** Mentors can remove a wrong measurement. */
 app.delete('/api/admin/measurements/:id', async (c) => {
-  const { meta } = await c.env.DB.prepare('DELETE FROM measurements WHERE id = ?').bind(c.req.param('id')).run();
+  const { meta } = await c.env.DB.prepare('DELETE FROM measurements WHERE id = ? AND team_id = ?').bind(c.req.param('id'), tid(c)).run();
   return meta.changes ? c.json({ ok: true }) : fail(c, { status: 404, error: 'No such measurement' });
 });
 
 /** A robot's mechanisms and their details, from its Workbench profile. */
 app.get('/api/robots/:id/mechanisms', async (c) => {
-  const id = resolveRobotId(c.req.param('id'), config.robots) ?? c.req.param('id');
-  if (!config.robots.some((r) => r.id === id)) return fail(c, { status: 404, error: 'Unknown robot' });
+  const id = resolveRobotId(c.req.param('id'), conf(c).robots) ?? c.req.param('id');
+  if (!conf(c).robots.some((r) => r.id === id)) return fail(c, { status: 404, error: 'Unknown robot' });
   const row = await c.env.DB.prepare('SELECT profile, branch, sha, updated_at AS updatedAt FROM robot_profiles WHERE robot_id = ?')
     .bind(id)
     .first<{ profile: string; branch: string; sha: string | null; updatedAt: string }>();
@@ -897,20 +950,20 @@ app.get('/api/robots/:id/mechanisms', async (c) => {
     robotId: id,
     source: { branch: row.branch, sha: row.sha, updatedAt: row.updatedAt },
     notes: typeof profile.notes === 'string' ? profile.notes : null,
-    mechanisms: mechanismsFromProfile(profile, config),
+    mechanisms: mechanismsFromProfile(profile, conf(c)),
   });
 });
 
 /** Captures for one practice day (defaults to today in the team time zone). */
 app.get('/api/captures', async (c) => {
-  const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), config.team.timezone);
+  const date = c.req.query('date') ?? sessionDate(new Date().toISOString(), conf(c).team.timezone);
   if (!isSessionDate(date)) return c.json({ ok: false, error: 'date must be YYYY-MM-DD' }, 400);
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id AS robotId, subsystem_id AS subsystemId, step_id AS stepId, author, captured_at AS capturedAt,
             note, transcript, track, has_audio AS hasAudio, photo_count AS photoCount, video_count AS videoCount, status
-       FROM captures WHERE session_date = ? ORDER BY captured_at DESC`,
+       FROM captures WHERE team_id = ? AND session_date = ? ORDER BY captured_at DESC`,
   )
-    .bind(date)
+    .bind(tid(c), date)
     .all();
   return c.json({ ok: true, date, captures: results });
 });
@@ -923,20 +976,20 @@ app.get('/api/captures', async (c) => {
  * roster names (first names only). Photos are listed only when photo storage is on.
  */
 app.get('/api/public/notebook', async (c) => {
-  const season = c.req.query('season') ?? seasonFor(config, sessionDate(new Date().toISOString(), config.team.timezone)).id;
+  const season = c.req.query('season') ?? seasonFor(conf(c), sessionDate(new Date().toISOString(), conf(c).team.timezone)).id;
   if (!/^\d{4}-\d{4}$/.test(season)) return fail(c, { status: 400, error: 'season is like 2026-2027' });
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, session_date, track, note, transcript, party,
             party_checked_by, published_at
-       FROM captures WHERE season = ? AND published_at IS NOT NULL ORDER BY captured_at`,
+       FROM captures WHERE team_id = ? AND season = ? AND published_at IS NOT NULL ORDER BY captured_at`,
   )
-    .bind(season)
+    .bind(tid(c), season)
     .all<Record<string, string | null>>();
   const base = new URL(c.req.url).origin;
   const media = await mediaFor(c, results.map((r) => String(r.id)));
   const entries = results.map((r) => {
-    const step = config.process.steps.find((s) => s.id === r.step_id);
-    const robot = config.robots.find((x) => x.id === r.robot_id);
+    const step = conf(c).process.steps.find((s) => s.id === r.step_id);
+    const robot = conf(c).robots.find((x) => x.id === r.robot_id);
     const party = r.party && r.party_checked_by ? (JSON.parse(r.party) as Record<string, string>) : null;
     const approved = (media.get(String(r.id)) ?? []).filter((m) => m.approvedAt);
     const links = (kind: MediaKind) => approved.filter((m) => m.kind === kind).map((m) => `${base}/api/public/${kind}s/${r.id}/${m.n}`);
@@ -952,7 +1005,7 @@ app.get('/api/public/notebook', async (c) => {
       track: r.track === 'dev' ? 'dev' : 'build',
       by: r.author,
       party: party
-        ? config.process.steps.filter((s) => party[s.id]).map((s) => ({ step: s.letter, name: s.name, text: party[s.id] }))
+        ? conf(c).process.steps.filter((s) => party[s.id]).map((s) => ({ step: s.letter, name: s.name, text: party[s.id] }))
         : null,
       checkedBy: party ? r.party_checked_by : null,
       text: party ? null : (r.note ?? r.transcript ?? null),
@@ -961,7 +1014,7 @@ app.get('/api/public/notebook', async (c) => {
     };
   });
   c.header('cache-control', 'public, max-age=300');
-  return c.json({ ok: true, team: config.team.name, season, entries });
+  return c.json({ ok: true, team: conf(c).team.name, teamId: tid(c), season, entries });
 });
 
 /** An approved photo or video of a published capture. Anything else is "not found". */
@@ -975,9 +1028,11 @@ async function serveMedia(c: C, id: string, kind: MediaKind, n: number, onlyPubl
   const row = await c.env.DB.prepare(
     `SELECT m.key, m.content_type AS type FROM capture_media m JOIN captures c ON c.id = m.capture_id
       WHERE m.capture_id = ? AND m.kind = ? AND m.n = ?
+        AND (c.team_id = ? OR ?)
         ${onlyPublic ? 'AND m.approved_at IS NOT NULL AND c.published_at IS NOT NULL' : ''}`,
   )
-    .bind(id, kind, Number.isInteger(n) ? n : -1)
+    // A published, approved photo is public whichever team it is from; anything else stays inside its team.
+    .bind(id, kind, Number.isInteger(n) ? n : -1, tid(c), onlyPublic ? 1 : 0)
     .first<{ key: string; type: string }>();
   if (!row) return fail(c, { status: 404, error: 'Not found.' });
   const cache = onlyPublic ? 'public, max-age=86400' : 'private, max-age=3600';
@@ -1068,6 +1123,7 @@ app.on(['GET', 'HEAD'], `${MODEL_PROXY}*`, async (c) => {
 });
 
 app.get('/api/game', async (c) => {
+  if (!conf(c).gameWatch || tid(c) !== HOME_TEAM) return c.json({ ok: true, watching: null, state: null, changes: [], documents: [] });
   const since = c.req.query('since') ?? '';
   const [changes, docs, state] = await Promise.all([
     c.env.DB.prepare(
@@ -1081,7 +1137,7 @@ app.get('/api/game', async (c) => {
   ]);
   return c.json({
     ok: true,
-    watching: config.gameWatch?.url ?? null,
+    watching: conf(c).gameWatch?.url ?? null,
     state: state ? { ...state, ok: Boolean(state.ok) } : null,
     changes: changes.results,
     documents: docs.results,
@@ -1089,15 +1145,16 @@ app.get('/api/game', async (c) => {
 });
 
 /** Check the game page now instead of waiting for the hourly check. */
-app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, config)));
+app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, home)));
 
 export default {
   fetch: app.fetch,
   // Every 10 minutes: drafts for notes that missed theirs. On the hour: Game Watch too.
   // Awaited, not waitUntil: a scheduled run may take minutes, waitUntil work is cut off after ~30 s.
   async scheduled(event: ScheduledController, env: Env) {
-    const jobs: Promise<unknown>[] = [draftMissed(env, config)];
-    if (new Date(event.scheduledTime).getUTCMinutes() < 10) jobs.push(checkGame(env, config));
+    const teams = [...(await allTeams(env.DB, home)).values()].filter((t) => t.active);
+    const jobs: Promise<unknown>[] = teams.map((t) => draftMissed(env, t.config, t.id));
+    if (new Date(event.scheduledTime).getUTCMinutes() < 10) jobs.push(checkGame(env, home));
     await Promise.allSettled(jobs);
   },
 } satisfies ExportedHandler<Env>;

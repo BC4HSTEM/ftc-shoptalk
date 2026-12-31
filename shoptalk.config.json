@@ -4,7 +4,8 @@
     "name": "BC4HSTEM Partytime ^s",
     "number": "14169",
     "program": "FTC",
-    "timezone": "America/New_York"
+    "timezone": "America/New_York",
+    "colors": { "primary": "#4DB583", "accent": "#F9A773" }
   },
   "season": {
     "id": "2026-2027",

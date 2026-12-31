@@ -3,14 +3,17 @@ import type { AttemptKind, AuthStore, SessionRow } from './auth';
 
 export function d1AuthStore(db: D1Database): AuthStore {
   return {
-    async createSession(tokenHash, expiresAt, label) {
-      await db.prepare('INSERT INTO sessions (token_hash, expires_at, label) VALUES (?, ?, ?)').bind(tokenHash, expiresAt, label).run();
+    async createSession(tokenHash, expiresAt, label, teamId) {
+      await db.prepare('INSERT INTO sessions (token_hash, expires_at, label, team_id) VALUES (?, ?, ?, ?)').bind(tokenHash, expiresAt, label, teamId).run();
+    },
+    async setTeam(tokenHash, teamId) {
+      await db.prepare('UPDATE sessions SET team_id = ?, access_person = NULL, access_until = NULL WHERE token_hash = ?').bind(teamId, tokenHash).run();
     },
     async getSession(tokenHash) {
       return db
         // A personal-PIN unlock carries the person's current areas: none once their PIN is removed or they are hidden.
         .prepare(
-          `SELECT s.expires_at AS expiresAt, s.mentor_until AS mentorUntil, s.access_until AS accessUntil,
+          `SELECT s.team_id AS teamId, s.expires_at AS expiresAt, s.mentor_until AS mentorUntil, s.access_until AS accessUntil,
                   CASE WHEN r.active = 1 AND r.pin_hash IS NOT NULL THEN r.areas END AS accessAreas, r.name AS accessName, s.access_person AS accessPerson
            FROM sessions s LEFT JOIN roster r ON r.id = s.access_person
            WHERE s.token_hash = ?`,
@@ -24,14 +27,14 @@ export function d1AuthStore(db: D1Database): AuthStore {
     async setMentorUntil(tokenHash, until) {
       await db.prepare('UPDATE sessions SET mentor_until = ? WHERE token_hash = ?').bind(until, tokenHash).run();
     },
-    async signInPerson(id) {
+    async signInPerson(id, teamId) {
       return db
-        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE id = ? AND active = 1 AND role = 'student'")
-        .bind(id)
+        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE id = ? AND team_id = ? AND active = 1 AND role = 'student'")
+        .bind(id, teamId)
         .first<{ id: number; pinHash: string | null }>();
     },
-    async startingPinHash() {
-      const row = await db.prepare("SELECT value FROM team_settings WHERE key = 'starting_pin_hash'").first<{ value: string }>();
+    async startingPinHash(teamId) {
+      const row = await db.prepare("SELECT value FROM team_values WHERE team_id = ? AND key = 'starting_pin_hash'").bind(teamId).first<{ value: string }>();
       return row?.value ?? null;
     },
     async setOwnPin(id, pinHash) {

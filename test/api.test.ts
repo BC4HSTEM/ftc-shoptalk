@@ -51,7 +51,7 @@ function phone(ip = '10.0.0.1') {
 
 async function mentorPhone() {
   const p = phone('10.0.0.9');
-  await p('/api/join', { body: { code: JOIN } });
+  await p('/api/join', { body: { code: JOIN, team: 'home' } });
   await p('/api/mentor', { body: { pin: PIN } });
   return p;
 }
@@ -408,7 +408,7 @@ describe('PARTY drafts (summarizer plug-in)', () => {
     await env.DB.prepare(`UPDATE captures SET party = NULL, party_error = NULL, party_at = NULL, received_at = '2999-01-01 00:00:00' WHERE id = ?`).bind(id).run();
     const seen: string[] = [];
     const spy = { run: async (_m: string, input: { messages: { content: string }[] }) => (seen.push(input.messages[1].content), { response: JSON.stringify({ [ids[0]]: 'Rollers too close.' }) }) } as unknown as Ai;
-    expect(await draftMissed({ DB: env.DB, AI: spy }, on, 1)).toBe(1);
+    expect(await draftMissed({ DB: env.DB, AI: spy }, on, 'home', 1)).toBe(1);
     expect(seen).toEqual(['intake rollers were too close so we moved them out a few millimetres']);
     expect(JSON.parse((await row())!.party!)[ids[0]]).toBe('Rollers too close.');
     const off = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: false }, plugins: { ...teamConfig.plugins, summarizer: { type: 'none' } } });
@@ -685,5 +685,69 @@ describe('personal PINs for some mentor areas', () => {
     expect((await m('/api/admin/roster')).body.people.find((p: { id: number }) => p.id === lee.id).hasPin).toBe(false);
     expect((await s('/api/signin', { body: { personId: lee.id, pin: '502718' } })).status).toBe(401);
     expect((await s('/api/signin', { body: { personId: lee.id, pin: '864209' } })).body).toEqual({ ok: true, needNewPin: true });
+  });
+});
+
+describe('teams (one ShopTalk for a whole program)', () => {
+  // Runs last: once a second team exists, joining has to name a team.
+  let fll: Awaited<ReturnType<typeof phone>>;
+  it('only program admins add teams; a new FLL team starts from its kit', async () => {
+    const member = phone('10.7.0.1');
+    await member('/api/join', { body: { code: JOIN } });
+    expect((await member('/api/admin/teams', { body: { name: 'Glow Getters', kit: 'FLL' } })).status).toBe(403);
+    const admin = await mentorPhone();
+    const made = await admin('/api/admin/teams', { body: { name: 'Glow Getters', kit: 'FLL' } });
+    expect(made.status).toBe(201);
+    expect(made.body.team).toMatchObject({ id: 'glow-getters', program: 'FLL', editable: true });
+    expect(made.body.team.form.robots.map((r: { id: string }) => r.id)).toEqual(['robot', 'innovation', 'core-values']);
+    expect((await admin('/api/admin/teams', { body: { name: 'Glow Getters', kit: 'FLL' } })).status).toBe(409);
+    const list = await phone('10.7.0.2')('/api/teams');
+    expect(list.body.teams.map((t: { id: string }) => t.id)).toEqual(['glow-getters', 'home']);
+  });
+  it('the editor saves a form, checked like the config file; the home team stays in the file', async () => {
+    const admin = await mentorPhone();
+    const { body } = await admin('/api/admin/teams');
+    const form = body.teams.find((t: { id: string }) => t.id === 'glow-getters').form;
+    const saved = await admin('/api/admin/teams/glow-getters', { method: 'PUT', body: { ...form, number: '61234', topics: [...form.topics, { id: 'lift-arm', name: 'Lift arm' }] } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.team).toMatchObject({ number: '61234' });
+    const bad = await admin('/api/admin/teams/glow-getters', { method: 'PUT', body: { ...form, robots: [] } });
+    expect(bad.status).toBe(400);
+    expect((await admin('/api/admin/teams/home', { method: 'PUT', body: form })).status).toBe(400);
+  });
+  it('a new device picks its team when it joins, and sees only that team', async () => {
+    expect((await phone('10.7.0.3')('/api/join', { body: { code: JOIN } })).body.error).toMatch(/Pick your team/);
+    fll = phone('10.7.0.4');
+    const joined = await fll('/api/join', { body: { code: JOIN, team: 'glow-getters' } });
+    expect(joined.body.team).toMatchObject({ id: 'glow-getters', name: 'Glow Getters' });
+    expect((await fll('/api/config')).body.team).toMatchObject({ id: 'glow-getters', program: 'FLL' });
+    expect((await fll('/api/roster')).body.people).toEqual([]);
+    expect((await fll('/api/quests')).status).toBe(404);
+  });
+  it("rosters, starting PINs and notes stay inside their team", async () => {
+    const admin = await mentorPhone();
+    expect((await admin('/api/team', { body: { team: 'glow-getters' } })).body.team.id).toBe('glow-getters');
+    const sam = await admin('/api/admin/roster', { body: { name: 'Zuri' } });
+    expect(sam.status).toBe(201);
+    await admin('/api/admin/starting-pin', { method: 'PUT', body: { pin: '246810' } });
+    // Home gets a Zuri too: names are unique within a team only.
+    await admin('/api/team', { body: { team: 'home' } });
+    const homeRoster = (await admin('/api/admin/roster')).body.people.map((p: { name: string }) => p.name);
+    expect(homeRoster).not.toContain('Zuri');
+    expect((await admin('/api/admin/roster', { body: { name: 'Zuri' } })).status).toBe(201);
+    // The FLL device signs in as its own Zuri, with its own team's starting PIN.
+    expect((await fll('/api/signin', { body: { personId: sam.body.person.id, pin: '246810' } })).body).toMatchObject({ ok: true, needNewPin: true });
+    const note = { ...capture(sam.body.person.id), robotId: 'robot', subsystemId: 'lift-arm' };
+    expect((await fll('/api/captures', { body: note })).status).toBe(200);
+    expect((await fll('/api/captures?date=2026-12-13')).body.captures.map((x: { id: string }) => x.id)).toContain(note.id);
+    expect((await admin('/api/captures?date=2026-12-13')).body.captures.map((x: { id: string }) => x.id)).not.toContain(note.id);
+    // Another team's note can't be changed by id.
+    expect((await admin(`/api/captures/${note.id}/transcript`, { method: 'PUT', body: { text: 'hi' } })).status).toBe(404);
+  });
+  it('a member device cannot switch teams; the website reads a team with ?team=', async () => {
+    expect((await fll('/api/team', { body: { team: 'home' } })).status).toBe(403);
+    const web = phone('10.7.0.5');
+    expect((await web('/api/public/notebook?team=glow-getters')).body).toMatchObject({ teamId: 'glow-getters', team: 'Glow Getters' });
+    expect((await web('/api/public/notebook?team=nope')).status).toBe(404);
   });
 });

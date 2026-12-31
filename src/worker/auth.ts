@@ -27,6 +27,8 @@ export const ATTEMPT_WINDOW_SECONDS = 10 * 60;
 export type AttemptKind = 'join' | 'pin' | 'alumni-code' | 'alumni-pin';
 
 export interface SessionRow {
+  /** The team this device joined. */
+  teamId?: string;
   expiresAt: string;
   mentorUntil: string | null;
   /** Unlocked with a personal PIN until (null: not). */
@@ -46,14 +48,16 @@ export interface SignInPerson {
 
 /** Storage the rules need. D1 in production (see store.ts), a Map in tests. */
 export interface AuthStore {
-  createSession(tokenHash: string, expiresAt: string, label: string | null): Promise<void>;
+  createSession(tokenHash: string, expiresAt: string, label: string | null, teamId: string): Promise<void>;
+  /** Moves a device to another team; also ends any personal-PIN sign-in, which belonged to the old team. */
+  setTeam(tokenHash: string, teamId: string): Promise<void>;
   getSession(tokenHash: string): Promise<SessionRow | null>;
   touchSession(tokenHash: string, now: string): Promise<void>;
   setMentorUntil(tokenHash: string, until: string | null): Promise<void>;
-  /** An active student on the roster, or null (hidden, a mentor, or no such id). */
-  signInPerson(id: number): Promise<SignInPerson | null>;
-  /** The hash of the team's starting PIN (startingPinHash), or null until a mentor sets one. */
-  startingPinHash(): Promise<string | null>;
+  /** An active student on that team's roster, or null (hidden, a mentor, another team's, or no such id). */
+  signInPerson(id: number, teamId: string): Promise<SignInPerson | null>;
+  /** The hash of that team's starting PIN (startingPinHash), or null until a mentor sets one. */
+  startingPinHash(teamId: string): Promise<string | null>;
   /** Saves a student's own PIN if they still have none; false if someone set it first. */
   setOwnPin(id: number, pinHash: string): Promise<boolean>;
   /** A phone unlocked with someone's personal PIN, until when (null, null: locked). */
@@ -67,6 +71,8 @@ export interface AuthStore {
 }
 
 export interface Who {
+  /** The team this device joined (src/shared/teams.ts). */
+  team: string;
   /** Every joined phone is a member; mentor while the PIN unlock lasts. */
   role: 'member' | 'mentor';
   mentorUntil: string | null;
@@ -177,14 +183,14 @@ async function checkSecret(
 /** Join code typed on a phone → a new session token (the cookie value). */
 export async function join(
   store: AuthStore,
-  opts: { typed: unknown; joinCode: string | undefined; ip: string; label: string | null; now?: Date },
+  opts: { typed: unknown; joinCode: string | undefined; ip: string; label: string | null; teamId?: string; now?: Date },
 ): Promise<Result<{ token: string; expiresAt: string }>> {
   const now = opts.now ?? new Date();
   const check = await checkSecret(store, 'join', opts.typed, opts.joinCode, opts.ip, now);
   if (!check.ok) return check;
   const token = newToken();
   const expiresAt = addMs(now, SESSION_DAYS * 86_400_000);
-  await store.createSession(await sha256(token), expiresAt, opts.label);
+  await store.createSession(await sha256(token), expiresAt, opts.label, opts.teamId ?? 'home');
   return { ok: true, token, expiresAt };
 }
 
@@ -199,12 +205,14 @@ export async function whoIs(store: AuthStore, token: string | undefined, now: Da
     return null;
   }
   await store.touchSession(hash, now.toISOString());
+  const team = s.teamId || 'home';
   const mentor = s.mentorUntil !== null && s.mentorUntil > now.toISOString();
-  if (mentor) return { role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null, person: null };
+  if (mentor) return { team, role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null, person: null };
   // accessAreas is null once the person is hidden or their PIN is removed: then the unlock is over.
   const signedIn = Boolean(s.accessUntil && s.accessUntil > now.toISOString() && s.accessAreas != null && s.accessPerson != null);
   return signedIn
     ? {
+        team,
         role: 'member',
         mentorUntil: null,
         areas: cleanAreas(s.accessAreas),
@@ -212,7 +220,7 @@ export async function whoIs(store: AuthStore, token: string | undefined, now: Da
         accessName: s.accessName ?? null,
         person: { id: s.accessPerson!, name: s.accessName ?? '' },
       }
-    : { role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
+    : { team, role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
 }
 
 /**
@@ -252,7 +260,8 @@ export async function signIn(
   opts: { token: string | undefined; personId: unknown; typed: unknown; newPin?: unknown; ip: string; now?: Date },
 ): Promise<Result<{ needNewPin: true } | { needNewPin: false; accessUntil: string }>> {
   const now = opts.now ?? new Date();
-  if (!(await whoIs(store, opts.token, now))) return { ok: false, status: 401, error: 'Join the team on this phone first.' };
+  const who = await whoIs(store, opts.token, now);
+  if (!who) return { ok: false, status: 401, error: 'Join the team on this phone first.' };
   const nowS = Math.floor(now.getTime() / 1000);
   if ((await store.failures(opts.ip, 'pin', nowS, ATTEMPT_WINDOW_SECONDS)) >= ATTEMPT_LIMIT) return tooMany();
   if (typeof opts.typed !== 'string' || !opts.typed.trim()) return { ok: false, status: 400, error: 'Type your PIN first.' };
@@ -260,7 +269,7 @@ export async function signIn(
     const n = await store.recordFailure(opts.ip, 'pin', nowS, ATTEMPT_WINDOW_SECONDS);
     return n >= ATTEMPT_LIMIT ? tooMany() : { ok: false, status: 401, error: 'That PIN is not right.' };
   };
-  const person = typeof opts.personId === 'number' && Number.isInteger(opts.personId) ? await store.signInPerson(opts.personId) : null;
+  const person = typeof opts.personId === 'number' && Number.isInteger(opts.personId) ? await store.signInPerson(opts.personId, who.team) : null;
   if (!person) return wrong();
 
   const hash = await sha256(opts.token!);
@@ -273,7 +282,7 @@ export async function signIn(
   };
   if (person.pinHash) return sameHash(await personPinHash(person.id, opts.typed), person.pinHash) ? signInAs() : wrong();
 
-  const starting = await store.startingPinHash();
+  const starting = await store.startingPinHash(who.team);
   if (!starting) return { ok: false, status: 503, error: "A mentor hasn't set the team's starting PIN yet. Ask one to set it on the Team roster page." };
   if (!sameHash(await startingPinHash(opts.typed), starting)) return wrong();
   if (opts.newPin === undefined || opts.newPin === null || opts.newPin === '') return { ok: true, needNewPin: true };

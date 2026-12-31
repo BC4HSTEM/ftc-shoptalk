@@ -5,13 +5,14 @@
  * their personal PIN is on ("who's at the keyboard"). /api/admin/members/* is for mentors. When someone leaves the team,
  * a mentor moves them to alumni: their profile becomes a pending alumni entry, with a one-time alumni PIN.
  */
+import type { Team } from './teams';
 import type { Context, Hono } from 'hono';
 import { newPin, newToken, type Who } from './auth';
 import { alumniPinHash, MAX_ALUMNI_PHOTO_BYTES, parseSeasons, PHOTO_TYPES } from './alumni';
 import { issues } from '../shared/roster';
 import { MemberItemPatchSchema, MemberItemSchema, MemberProfileSchema, ToAlumniSchema, type MemberItem, type MemberProfile, type ProfileStatus } from '../shared/members';
 
-type AppEnv = { Bindings: { DB: D1Database; MEDIA?: R2Bucket }; Variables: { who: Who } };
+type AppEnv = { Bindings: { DB: D1Database; MEDIA?: R2Bucket }; Variables: { who: Who; team: Team } };
 type C = Context<AppEnv>;
 type Status = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503;
 
@@ -80,7 +81,7 @@ async function removePhoto(c: C, id: number) {
 export function registerMemberRoutes(app: Hono<AppEnv>) {
   /** The team page: profiles a mentor has shown, plus your own (as you see it) when your PIN is on. */
   app.get('/api/members', async (c) => {
-    const { results } = await c.env.DB.prepare(`${SELECT} WHERE r.active = 1 AND p.status = 'shown' ORDER BY r.name COLLATE NOCASE`).all<Row>();
+    const { results } = await c.env.DB.prepare(`${SELECT} WHERE r.team_id = ? AND r.active = 1 AND p.status = 'shown' ORDER BY r.name COLLATE NOCASE`).bind(c.get('who').team).all<Row>();
     const id = me(c);
     return c.json({ ok: true, people: await withItems(c.env.DB, results, 'team'), mine: id ? await profile(c.env.DB, id, 'self') : null });
   });
@@ -200,8 +201,10 @@ export function registerMemberRoutes(app: Hono<AppEnv>) {
   /** Everyone active on the roster, with their profile (or none yet). */
   app.get('/api/admin/members', async (c) => {
     const { results } = await c.env.DB.prepare(
-      `${SELECT} WHERE r.active = 1 ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'shown' THEN 1 WHEN 'hidden' THEN 2 ELSE 3 END, r.name COLLATE NOCASE`,
-    ).all<Row>();
+      `${SELECT} WHERE r.team_id = ? AND r.active = 1 ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'shown' THEN 1 WHEN 'hidden' THEN 2 ELSE 3 END, r.name COLLATE NOCASE`,
+    )
+      .bind(c.get('who').team)
+      .all<Row>();
     return c.json({ ok: true, people: await withItems(c.env.DB, results, 'mentor') });
   });
 

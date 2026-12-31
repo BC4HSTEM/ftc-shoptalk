@@ -415,3 +415,30 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .points-bot { border-left: 4px solid; padding: 4px 10px; }
 .points-bot p { margin: 4px 0; }
 .points-bot ul { margin: 4px 0; padding-left: 18px; }
+
+/* ---------------------------------------------------------------- teams (docs/teams.md) */
+.team-badge { display: inline-flex; align-items: center; gap: 12px; text-align: left; }
+.team-badge img, .team-badge .team-initial { width: 48px; height: 48px; border-radius: 12px; object-fit: contain; flex: none; }
+.team-badge .team-initial { display: grid; place-items: center; background: #2a3958; color: #111a2e; font-weight: 800; font-size: 1.4rem; }
+.team-badge .team-words { display: flex; flex-direction: column; }
+.team-badge .team-words span { color: #8a96ad; font-size: 0.85rem; }
+.team-badge.small img, .team-badge.small .team-initial { width: 36px; height: 36px; border-radius: 9px; font-size: 1.1rem; }
+.team-picker { display: grid; gap: 12px; margin: 16px 0; }
+.team-picker button { padding: 14px; border-width: 2px; text-align: left; }
+.home-team { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-team .team-badge strong { color: var(--team-accent, #ff8a3d); }
+.shoptalk-mark { color: #ff8a3d; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; font-size: 0.75rem; }
+.team-list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.team-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid #2a3958; border-radius: 12px; }
+.team-list li.hidden-team { opacity: 0.55; }
+.team-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.team-editor { display: grid; gap: 10px; padding: 14px; border: 1px solid #2a3958; border-radius: 12px; margin: 12px 0; }
+.team-editor fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.team-editor label { display: grid; gap: 4px; }
+.team-editor label.check { display: flex; gap: 8px; align-items: flex-start; }
+.team-editor .row { display: flex; flex-wrap: wrap; gap: 12px; }
+.team-editor input[type='color'] { width: 48px; height: 36px; padding: 0; border: 0; background: none; }
+.named-list { list-style: none; padding: 0; display: grid; gap: 6px; }
+.named-list li { display: flex; gap: 8px; align-items: center; }
+.named-list li input:not([type='color']) { flex: 1; }
+.team-add { display: flex; flex-wrap: wrap; gap: 8px; }

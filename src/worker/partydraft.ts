@@ -87,17 +87,17 @@ export async function draftParty(
  * Notes that should have a draft but don't: the phone closed before its draft request finished, or an
  * older app version never asked. Newest first, a few at a time (each takes up to ~30 s).
  */
-export async function draftMissed(env: Env, config: ResolvedConfig, limit = 4, now = () => new Date().toISOString()): Promise<number> {
+export async function draftMissed(env: Env, config: ResolvedConfig, teamId = 'home', limit = 4, now = () => new Date().toISOString()): Promise<number> {
   if (!summarizerOn(config, env)) return 0;
   const stale = new Date(Date.parse(now()) - STALE_DRAFT_MS).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT id FROM captures
-      WHERE party IS NULL AND party_error IS NULL AND party_checked_by IS NULL
+      WHERE team_id = ? AND party IS NULL AND party_error IS NULL AND party_checked_by IS NULL
         AND (party_at IS NULL OR party_at < ?)
         AND length(coalesce(note, '') || coalesce(transcript, '')) >= 20
       ORDER BY received_at DESC LIMIT ?`,
   )
-    .bind(stale, limit)
+    .bind(teamId, stale, limit)
     .all<{ id: string }>();
   for (const r of results) await draftParty(env, config, r.id, now);
   return results.length;
