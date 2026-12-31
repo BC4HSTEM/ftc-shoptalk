@@ -811,6 +811,9 @@ describe('teams (one ShopTalk for a whole program)', () => {
     expect((await admin('/api/admin/teams/glow-getters/logo', { method: 'DELETE' })).body).toEqual({ ok: true, logo: null });
     expect(await logo()).toBeNull();
     expect((await phone('10.7.0.8')('/api/teams/glow-getters/logo')).status).toBe(404);
+    // Partytime ^s (home) shows its carrot until a logo is uploaded.
+    const home = (await phone('10.7.0.8')('/api/teams')).body.teams.find((t: { id: string }) => t.id === 'home');
+    expect(home.logo).toBe('/partytime-logo.png');
   });
   it("FLL Home shows FIRST's newest Challenge Updates; FTC doesn't", async () => {
     const page = (updated: string) => async () =>
