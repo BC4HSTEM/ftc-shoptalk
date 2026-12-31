@@ -45,3 +45,33 @@ grouped by area and rubric row, in the students' own words. AI drafts nobody has
 the Challenge Updates decide; this is the team's evidence.
 
 The mapping lives in `src/shared/rubric.ts`.
+
+## Rubric rows in Canva
+
+People who can use **Canva export** see one more link under the FLL notebook's exports: **Rubric rows (Bulk Create CSV)**
+(`/api/admin/export/judging-canva.csv?season=2026-2027`, with `&from=` and `&to=` like the other exports). It has one row
+per judged area and rubric row, plus one for Core Values moments: 11 pages in Canva.
+
+| Column | What it holds |
+|---|---|
+| `area`, `row`, `row_ref` | Robot Design, Identify, and "Robot Design · Identify" |
+| `asks` | what judges look for in that row |
+| `evidence` | the students' words, one bullet each, with who and when (cut at 600 characters) |
+| `count`, `team_members`, `notebooks`, `missions`, `dates` | how many pieces, first names, notebooks, missions named, date range |
+
+As with the notebook's Canva file, only notes a coach **published** are included, and a PARTY entry only once a student
+checked it. Build it the same way as the notebook pages ([canva.md](canva.md)): a separate Canva design, Bulk Create, then
+copy the pages you want into the team's presentation.
+
+## Challenge Updates
+
+FIRST posts robot game rule changes during the season as one PDF, **Challenge Updates**, on the
+[FLL Challenge resources page](https://www.firstinspires.org/resource-library/fll/challenge/challenge-and-resources).
+While any FLL team is active, ShopTalk reads that page every hour and shows the newest link on FLL Home screens, marked
+**New** for three weeks after it changes. A mentor can check right away with `POST /api/admin/fll-updates/check`.
+Nothing is sent anywhere; if FIRST changes the page so the link can't be found, the last link stays.
+
+## On the team website
+
+Notes a coach publishes appear on the BC4HSTEM website under **Teams** (`/teams/<team id>/`), with each note's judged
+area, rubric row and missions, first names only. The site's sync adds a page the first time it sees a new team.

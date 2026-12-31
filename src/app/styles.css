@@ -446,3 +446,7 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .missions-list input.points { flex: 0 0 4em; }
 .chips.missions .chip strong { margin-right: 4px; }
 .rubric-tag { font-size: 0.75rem; color: #8a96ad; }
+/* FLL Home: FIRST's Challenge Updates link (src/worker/fllupdates.ts); highlighted for three weeks after it changes. */
+.fll-updates { display: grid; gap: 4px; margin: 8px 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid #555; color: inherit; text-decoration: none; }
+.fll-updates span { font-size: 0.9rem; opacity: 0.85; }
+.fll-updates.new { border: 2px solid #ffd23f; background: #2a2a14; }

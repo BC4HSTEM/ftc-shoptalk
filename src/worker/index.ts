@@ -13,13 +13,14 @@ import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../sh
 import { resolveRobotId } from '../shared/robots';
 import { parseMeasurement } from '../shared/measurements';
 import { buildNotebook, type NotebookCapture, type NotebookEntry } from '../shared/notebook';
-import { judgingHtml, judgingSummary } from '../shared/rubric';
+import { judgingCanvaCsv, judgingHtml, judgingSummary } from '../shared/rubric';
 import { ListenPieceSchema } from '../shared/listen';
-import { canvaCsv, canvaPages, notepadHtml } from '../shared/canva';
+import { bulletCell, canvaCell, canvaCsv, canvaPages, notepadHtml, reviewedEntries } from '../shared/canva';
 import { notebookCsv, notebookMarkdown } from '../shared/exports';
 import { mechanismsFromProfile, ProfileIngestSchema, profileTrust } from '../shared/profiles';
 import { seasonFor } from '../shared/season';
 import { checkGame } from './gamewatch';
+import { checkFllUpdates, forScreen, readUpdates } from './fllupdates';
 import { registerQuestRoutes } from './quest';
 import { makePlanner } from './questplan';
 import { questBase, questBranch } from '../shared/quest';
@@ -511,7 +512,7 @@ app.delete('/api/admin/sessions/:id', async (c) => {
 app.get('/api/health', (c) => c.json({ ok: true, team: conf(c).team.name, process: acronym(conf(c)) }));
 
 /** Public, secret-free view of the team config for the phone app. */
-app.get('/api/config', (c) =>
+app.get('/api/config', async (c) =>
   c.json({
     team: { ...conf(c).team, id: tid(c), logo: summary(team(c)).logo },
     process: conf(c).process,
@@ -530,6 +531,8 @@ app.get('/api/config', (c) =>
     // Quests and Game Watch need GitHub and a watched game page, which only the home team has so far.
     features: { quests: tid(c) === HOME_TEAM, gameWatch: tid(c) === HOME_TEAM && Boolean(conf(c).gameWatch) },
     words: KIT_WORDS[conf(c).team.program === 'FLL' ? 'FLL' : 'FTC'],
+    // FLL: FIRST's newest Challenge Updates PDF (src/worker/fllupdates.ts).
+    challengeUpdates: conf(c).team.program === 'FLL' ? forScreen(await readUpdates(c.env.DB)) : null,
   }),
 );
 
@@ -823,6 +826,22 @@ app.get('/api/export/judging.html', async (c) => {
   });
 });
 
+/**
+ * FLL Challenge, for Canva: the judging summary as a Bulk Create file, one row per judged area and rubric row.
+ * Like canva.csv, only published notes and checked PARTY entries, and the same people may download it.
+ */
+app.get('/api/admin/export/judging-canva.csv', async (c) => {
+  const q = notebookQuery(c);
+  if (!q) return c.json({ ok: false, error: NOTEBOOK_QUERY_ERROR }, 400);
+  const captures = reviewedEntries(await loadEntries(c, q)).filter((e): e is NotebookCapture => e.kind === 'capture');
+  const range = q.from === '0000-00-00' && q.to === '9999-99-99' ? '' : `-${q.from}-to-${q.to}`;
+  return c.body(judgingCanvaCsv(judgingSummary(captures, conf(c)), canvaCell, (xs) => bulletCell(xs)), 200, {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="judging-canva-${q.season}${range}.csv"`,
+    'cache-control': 'no-store',
+  });
+});
+
 const NOTEBOOK_QUERY_ERROR = 'season is like 2026-2027; from and to are YYYY-MM-DD';
 type NotebookQuery = { season: string; from: string; to: string };
 
@@ -1025,7 +1044,7 @@ app.get('/api/public/notebook', async (c) => {
   if (!/^\d{4}-\d{4}$/.test(season)) return fail(c, { status: 400, error: 'season is like 2026-2027' });
   const { results } = await c.env.DB.prepare(
     `SELECT id, robot_id, subsystem_id, step_id, author, captured_at, session_date, track, note, transcript, party,
-            party_checked_by, published_at
+            party_checked_by, published_at, missions
        FROM captures WHERE team_id = ? AND season = ? AND published_at IS NOT NULL ORDER BY captured_at`,
   )
     .bind(tid(c), season)
@@ -1056,6 +1075,11 @@ app.get('/api/public/notebook', async (c) => {
       text: party ? null : (r.note ?? r.transcript ?? null),
       photos: links('photo'),
       videos: links('video'),
+      // FLL: the robot-game missions the note is about, as the team named them (code and name only).
+      missions: (JSON.parse(String(r.missions ?? '[]')) as string[])
+        .map((id) => conf(c).missions.find((m) => m.id === id))
+        .filter((m) => m !== undefined)
+        .map((m) => ({ code: m.code, name: m.name })),
     };
   });
   c.header('cache-control', 'public, max-age=300');
@@ -1192,14 +1216,20 @@ app.get('/api/game', async (c) => {
 /** Check the game page now instead of waiting for the hourly check. */
 app.post('/api/admin/game/check', async (c) => c.json(await checkGame(c.env, home)));
 
+/** Check FIRST's FLL Challenge Updates now instead of waiting for the hourly check. */
+app.post('/api/admin/fll-updates/check', async (c) => c.json(await checkFllUpdates(c.env)));
+
 export default {
   fetch: app.fetch,
-  // Every 10 minutes: drafts for notes that missed theirs. On the hour: Game Watch too.
+  // Every 10 minutes: drafts for notes that missed theirs. On the hour: Game Watch, and FLL Challenge Updates when there's an FLL team.
   // Awaited, not waitUntil: a scheduled run may take minutes, waitUntil work is cut off after ~30 s.
   async scheduled(event: ScheduledController, env: Env) {
     const teams = [...(await allTeams(env.DB, home)).values()].filter((t) => t.active);
     const jobs: Promise<unknown>[] = teams.map((t) => draftMissed(env, t.config, t.id));
-    if (new Date(event.scheduledTime).getUTCMinutes() < 10) jobs.push(checkGame(env, home));
+    if (new Date(event.scheduledTime).getUTCMinutes() < 10) {
+      jobs.push(checkGame(env, home));
+      if (teams.some((t) => t.config.team.program === 'FLL')) jobs.push(checkFllUpdates(env));
+    }
     await Promise.allSettled(jobs);
   },
 } satisfies ExportedHandler<Env>;
