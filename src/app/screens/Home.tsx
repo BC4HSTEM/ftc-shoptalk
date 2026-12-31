@@ -4,16 +4,18 @@ import { GameBanner } from '../components/GameBanner';
 import { QueueList } from '../components/QueueList';
 import { navigate } from '../router';
 import { mentorRobots, teamRobots } from '../../shared/robots';
+import { TeamBadge } from '../components/TeamBadge';
 
 export function Home({ config, me }: { config: PublicConfig; me: Me }) {
+  const features = config.features ?? { quests: true, gameWatch: true };
   return (
     <main>
-      <p className="kicker">
-        {config.team.name}
-        {config.team.number ? ` · ${config.team.program} #${config.team.number}` : ''}
-      </p>
-      <GameBanner />
-      <h1>Which robot?</h1>
+      <header className="home-team">
+        <TeamBadge team={{ name: config.team.name, number: config.team.number ?? null, program: config.team.program, logo: config.team.logo ?? null, colors: config.team.colors ?? null }} small />
+        <span className="shoptalk-mark">ShopTalk</span>
+      </header>
+      {features.gameWatch && <GameBanner />}
+      <h1>Which {(config.words?.robot ?? 'robot').toLowerCase()}?</h1>
       <div className="robot-picker">
         {teamRobots(config.robots).map((r) => (
           <button key={r.id} style={{ borderColor: r.color }} onClick={() => navigate(`/capture/${r.id}`)}>
@@ -35,9 +37,11 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
           </div>
         </details>
       )}
-      <button className="quest-entry" onClick={() => navigate('/quests')}>
-        <strong>Quests</strong> <span>coding challenges, the PARTY way{me.person ? ` · ${me.person.name}` : ''}</span>
-      </button>
+      {features.quests && (
+        <button className="quest-entry" onClick={() => navigate('/quests')}>
+          <strong>Quests</strong> <span>coding challenges, the PARTY way{me.person ? ` · ${me.person.name}` : ''}</span>
+        </button>
+      )}
       <button className="points-entry" onClick={() => navigate('/points')}>
         <strong>🥕 Points</strong> <span>{me.person ? `${me.person.name}'s level, badges and what to try next` : 'your level, badges and what to try next'}</span>
       </button>
@@ -46,8 +50,8 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/notebook')}>Notebook</button>
         <button className="link" onClick={() => navigate('/new')}>New entry</button>
         <button className="link" onClick={() => navigate('/measure')}>Measurements</button>
-        <button className="link" onClick={() => navigate('/game')}>Game manual</button>
-        <button className="link" onClick={() => navigate('/game/reference')}>Quick reference</button>
+        {features.gameWatch && <button className="link" onClick={() => navigate('/game')}>Game manual</button>}
+        {features.gameWatch && <button className="link" onClick={() => navigate('/game/reference')}>Quick reference</button>}
         <button className="link" onClick={() => navigate('/team')}>Our team</button>
         <button className="link" onClick={() => navigate('/alumni')}>Alumni</button>
         <button className="link" onClick={() => navigate('/admin/roster')}>Team roster</button>
@@ -55,6 +59,7 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>
         <button className="link" onClick={() => navigate('/admin/members')}>Team profiles</button>
         <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>
+        {me.role === 'mentor' && <button className="link" onClick={() => navigate('/admin/teams')}>Teams</button>}
       </nav>
       <p className="note">
         {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}

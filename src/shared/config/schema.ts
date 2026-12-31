@@ -168,6 +168,8 @@ export const TeamConfigSchema = z
       program: z.enum(['FTC', 'FRC', 'FLL', 'VEX', 'other']).default('FTC'),
       /** IANA time zone. Decides which "day" a practice session belongs to. */
       timezone: z.string().default('America/New_York'),
+      /** The team's own colours, shown in the app beside its logo. The ShopTalk look stays otherwise. */
+      colors: z.object({ primary: hexColor, accent: hexColor }).optional(),
     }),
     /**
      * The competition season everything is filed under, e.g. { "id": "2026-2027", "name": "BIOBUZZ" }.

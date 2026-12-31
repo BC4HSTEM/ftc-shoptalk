@@ -4,6 +4,7 @@
  * Every route needs a joined phone or computer (the /api/* middleware in index.ts). Students act as the person whose
  * PIN is on ("who's at the keyboard"); mentors act with the mentor PIN.
  */
+import type { Team } from './teams';
 import type { Context, Hono } from 'hono';
 import type { Who } from './auth';
 import { issues } from '../shared/roster';
@@ -42,7 +43,7 @@ import {
 import { questEvents } from './questEvents';
 import type { Planner } from './questplan';
 
-type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who } };
+type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who; team: Team } };
 type C = Context<AppEnv>;
 type Status = 400 | 401 | 403 | 404 | 409;
 

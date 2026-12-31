@@ -29,6 +29,7 @@ import { Team } from './screens/Team';
 import { Points } from './screens/Points';
 import { TeamMe } from './screens/TeamMe';
 import { AdminMembers } from './screens/AdminMembers';
+import { AdminTeams } from './screens/AdminTeams';
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -37,15 +38,25 @@ export function App() {
   const path = usePath();
 
   const refreshMe = useCallback(() => fetchMe().then(setMe), []);
+  const loadConfig = useCallback(
+    () =>
+      fetchConfig().then((c) => {
+        if (c.speechModel) setSpeechModel(c.speechModel);
+        setConfig(c);
+        // The team's own colours, beside the ShopTalk look (styles.css uses them for accents).
+        const root = document.documentElement.style;
+        if (c.team.colors) (root.setProperty('--team-primary', c.team.colors.primary), root.setProperty('--team-accent', c.team.colors.accent));
+        else (root.removeProperty('--team-primary'), root.removeProperty('--team-accent'));
+      }, (e: Error) => setError(e.message)),
+    [],
+  );
+  /** After joining or switching team: this device now works on another team's settings and roster. */
+  const teamChanged = useCallback(() => void Promise.all([loadConfig(), refreshMe()]).then(() => navigate('/')), [loadConfig, refreshMe]);
 
   useEffect(() => {
-    fetchConfig().then((c) => {
-      if (c.speechModel) setSpeechModel(c.speechModel);
-      setConfig(c);
-      startAutoFlush();
-    }, (e: Error) => setError(e.message));
+    void loadConfig().then(() => startAutoFlush());
     void refreshMe();
-  }, [refreshMe]);
+  }, [loadConfig, refreshMe]);
 
   if (error) return <main className="center">Could not load team config: {error}</main>;
   if (!config || !me) return <main className="center">Loading…</main>;
@@ -53,7 +64,7 @@ export function App() {
   // Alumni don't join the team (docs/alumni.md): /alumni lists them, /alumni/me is where an alumnus adds or edits their
   // own entry with the alumni code or their PIN. /alumni/board is the old address of the list.
   if (first === 'alumni') return rawSecond === 'me' ? <Alumni config={config} /> : <AlumniBoard config={config} teamPhone={me.joined} />;
-  if (!me.joined) return <Join config={config} onJoined={() => void refreshMe()} />;
+  if (!me.joined) return <Join config={config} onJoined={teamChanged} />;
 
   // An old robot id (a robot's alias, e.g. "mentors" on a printed QR label) opens the robot it now means.
   const second = rawSecond && first !== 'admin' && first !== 'game' && first !== 'quests' ? (resolveRobotId(rawSecond, config.robots) ?? rawSecond) : rawSecond;
@@ -86,6 +97,7 @@ export function App() {
     if (second === 'listen') return <Listen />;
     if (second === 'alumni') return <AdminAlumni />;
     if (second === 'members') return <AdminMembers />;
+    if (second === 'teams') return <AdminTeams me={me} onSwitched={teamChanged} />;
   }
   return <Home config={config} me={me} />;
 }

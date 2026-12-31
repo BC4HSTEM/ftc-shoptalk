@@ -5,6 +5,7 @@
  * GET /api/points/team    team totals by robot and topic, contributors alphabetical; mentors also see each person
  * GET /api/public/points  team and robot totals for the team website: no names
  */
+import type { Team } from './teams';
 import type { Context, Hono } from 'hono';
 import type { Who } from './auth';
 import { seasonIdForDate } from '../shared/season';
@@ -20,7 +21,7 @@ import {
   type Step,
 } from '../shared/points';
 
-type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who } };
+type AppEnv = { Bindings: { DB: D1Database }; Variables: { who: Who; team: Team } };
 type C = Context<AppEnv>;
 
 const SEASON = /^\d{4}-\d{4}$/;
@@ -30,22 +31,22 @@ interface Person extends RosterRef {
 }
 
 /** Everything anyone on the roster did this season, as activities. Work nobody can be matched to still counts for the team (personId 0). */
-export async function seasonActivities(db: D1Database, season: string): Promise<{ list: Activity[]; people: Person[] }> {
+export async function seasonActivities(db: D1Database, season: string, teamId = 'home'): Promise<{ list: Activity[]; people: Person[] }> {
   const [roster, captures, measurements, commits, tasks, roles] = await db.batch([
-    db.prepare('SELECT id, name, active, github_login AS githubLogin FROM roster ORDER BY id'),
+    db.prepare('SELECT id, name, active, github_login AS githubLogin FROM roster WHERE team_id = ? ORDER BY id').bind(teamId),
     db.prepare(
       `SELECT author_id AS authorId, author, robot_id AS robotId, subsystem_id AS topic, step_id AS stepId, published_at AS publishedAt
-         FROM captures WHERE season = ?`,
-    ).bind(season),
+         FROM captures WHERE team_id = ? AND season = ?`,
+    ).bind(teamId, season),
     db.prepare(
-      `SELECT author_id AS authorId, author, robot_id AS robotId, subsystem_id AS topic, step_id AS stepId FROM measurements WHERE season = ?`,
-    ).bind(season),
-    db.prepare(`SELECT author, login, robot_id AS robotId, subsystem_id AS topic, step_id AS stepId FROM commits WHERE season = ?`).bind(season),
+      `SELECT author_id AS authorId, author, robot_id AS robotId, subsystem_id AS topic, step_id AS stepId FROM measurements WHERE team_id = ? AND season = ?`,
+    ).bind(teamId, season),
+    db.prepare(`SELECT author, login, robot_id AS robotId, subsystem_id AS topic, step_id AS stepId FROM commits WHERE team_id = ? AND season = ?`).bind(teamId, season),
     db.prepare(
       `SELECT t.coder_id AS personId, q.robot_id AS robotId, t.updated_at AS at
-         FROM quest_tasks t JOIN quests q ON q.id = t.quest_id WHERE t.status = 'done' AND t.coder_id IS NOT NULL`,
-    ),
-    db.prepare(`SELECT m.person_id AS personId, q.robot_id AS robotId, m.joined_at AS at FROM quest_members m JOIN quests q ON q.id = m.quest_id`),
+         FROM quest_tasks t JOIN quests q ON q.id = t.quest_id WHERE q.team_id = ? AND t.status = 'done' AND t.coder_id IS NOT NULL`,
+    ).bind(teamId),
+    db.prepare(`SELECT m.person_id AS personId, q.robot_id AS robotId, m.joined_at AS at FROM quest_members m JOIN quests q ON q.id = m.quest_id WHERE q.team_id = ?`).bind(teamId),
   ]);
   const people = (roster.results as { id: number; name: string; active: number; githubLogin: string | null }[]).map((p) => ({
     ...p,
@@ -93,13 +94,14 @@ function profileActivities(personId: number, parts: ProfilePart[]): Activity[] {
 }
 
 /** Everyone's profile parts at once, for the team totals. */
-async function allProfileActivities(db: D1Database): Promise<Activity[]> {
+async function allProfileActivities(db: D1Database, teamId: string): Promise<Activity[]> {
   const { results } = await db
     .prepare(
       `SELECT p.roster_id AS id, p.team_role AS teamRole, p.seasons, p.fll_years AS fllYears, p.future_plans AS futurePlans,
               p.photo_key AS photo, (SELECT COUNT(*) FROM member_items i WHERE i.roster_id = p.roster_id) AS items
-         FROM member_profiles p`,
+         FROM member_profiles p JOIN roster r ON r.id = p.roster_id WHERE r.team_id = ?`,
     )
+    .bind(teamId)
     .all<{ id: number } & Record<ProfilePart, string | number | null>>();
   const filled = (v: string | number | null) => v !== null && v !== '' && v !== '[]' && v !== 0;
   return results.flatMap(({ id, ...p }) =>
@@ -110,8 +112,8 @@ async function allProfileActivities(db: D1Database): Promise<Activity[]> {
   );
 }
 
-export function registerPointsRoutes(app: Hono<AppEnv>, opts: { steps: Step[]; currentSeason: () => string }) {
-  const seasonOf = (c: C) => c.req.query('season') ?? opts.currentSeason();
+export function registerPointsRoutes(app: Hono<AppEnv>, opts: { steps: (c: C) => Step[]; currentSeason: (c: C) => string; team: (c: C) => string }) {
+  const seasonOf = (c: C) => c.req.query('season') ?? opts.currentSeason(c);
   const badSeason = (c: C) => c.json({ ok: false, error: 'season is like 2026-2027' }, 400);
 
   app.get('/api/points/me', async (c) => {
@@ -119,25 +121,25 @@ export function registerPointsRoutes(app: Hono<AppEnv>, opts: { steps: Step[]; c
     if (!person) return c.json({ ok: false, error: 'Type your own PIN first, so ShopTalk knows whose points to show.' }, 401);
     const season = seasonOf(c);
     if (!SEASON.test(season)) return badSeason(c);
-    const { list, people } = await seasonActivities(c.env.DB, season);
+    const { list, people } = await seasonActivities(c.env.DB, season, opts.team(c));
     const parts = await profileParts(c.env.DB, person.id);
     const mine = [...list.filter((a) => a.personId === person.id), ...profileActivities(person.id, parts)];
     const me = people.find((p) => p.id === person.id);
-    return c.json({ ok: true, ...myPoints(season, person.name, mine, opts.steps, { profile: parts, hasGithub: Boolean(me?.githubLogin) }) });
+    return c.json({ ok: true, ...myPoints(season, person.name, mine, opts.steps(c), { profile: parts, hasGithub: Boolean(me?.githubLogin) }) });
   });
 
   app.get('/api/points/team', async (c) => {
     const season = seasonOf(c);
     if (!SEASON.test(season)) return badSeason(c);
-    const { list, people } = await seasonActivities(c.env.DB, season);
-    const all = [...list, ...(await allProfileActivities(c.env.DB))];
+    const { list, people } = await seasonActivities(c.env.DB, season, opts.team(c));
+    const all = [...list, ...(await allProfileActivities(c.env.DB, opts.team(c)))];
     return c.json({ ok: true, ...teamPoints(season, all, people, c.get('who').role === 'mentor') });
   });
 
   app.get('/api/public/points', async (c) => {
     const season = seasonOf(c);
     if (!SEASON.test(season)) return badSeason(c);
-    const { list } = await seasonActivities(c.env.DB, season);
+    const { list } = await seasonActivities(c.env.DB, season, opts.team(c));
     c.header('cache-control', 'public, max-age=300');
     return c.json({ ok: true, ...publicPoints(season, list) });
   });

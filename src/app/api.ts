@@ -6,6 +6,8 @@ import type { QuestEvent } from '../shared/questEvents';
 import type { MemberProfile as MP, LeaveReason as LR } from '../shared/members';
 import type { AlumniPerson as AP, AlumniStatus as AS, ItemInput as II } from '../shared/alumni';
 import type { Suggestion } from '../shared/questplan';
+import type { TeamSummary } from '../shared/teams';
+import type { Kit, TeamForm } from '../shared/kits';
 
 export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 'subsystems' | 'timers' | 'capture'> & {
   /** ShopTalk Quest settings; missing in a config saved on the phone before Quest existed. */
@@ -16,7 +18,13 @@ export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 
   speechModel: string | null;
   /** True when the team allows AI PARTY drafts ("Sort into PARTY with AI"). */
   aiDrafts?: boolean;
+  /** What this team uses (missing in a config saved before teams existed: everything on). */
+  features?: { quests: boolean; gameWatch: boolean };
+  /** The kit's words for what a note is filed under (src/shared/kits.ts). */
+  words?: { robots: string; robot: string; topics: string; topic: string };
+  team: ResolvedConfig['team'] & { id?: string; logo?: string | null };
 };
+export type { TeamSummary };
 
 const CONFIG_KEY = 'shoptalk.config';
 
@@ -61,6 +69,8 @@ export const errorText = (e: unknown) => (e && typeof e === 'object' && 'message
 
 export type Me = {
   joined: boolean;
+  /** The team this device joined. */
+  team?: TeamSummary | null;
   role: 'member' | 'mentor' | null;
   mentorUntil: string | null;
   /** Mentor areas this phone may use: all for a mentor, the ticked ones after a personal PIN (src/shared/access.ts). */
@@ -87,10 +97,38 @@ export async function fetchMe(): Promise<Me> {
     return { joined: localStorage.getItem(JOINED_KEY) === '1', role: null, mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
   }
 }
-export const joinTeam = async (code: string) => {
-  await api('/api/join', { body: { code } });
+export const joinTeam = async (code: string, team?: string) => {
+  await api('/api/join', { body: team ? { code, team } : { code } });
   localStorage.setItem(JOINED_KEY, '1');
+  forgetTeamCopies();
 };
+
+// ---------------------------------------------------------------- teams (docs/teams.md)
+
+/** Active teams, for the team picker on a new device. */
+export const fetchTeams = () => api<{ teams: TeamSummary[] }>('/api/teams').then((r) => r.teams);
+/** Copies of one team's settings, roster and picked name kept on the phone: dropped when the device changes team. */
+export function forgetTeamCopies() {
+  for (const k of [CONFIG_KEY, ROSTER_KEY, AUTHOR_KEY]) localStorage.removeItem(k);
+}
+/** Program admins: work on another team from this device. */
+export async function switchTeam(team: string) {
+  const r = await api<{ team: TeamSummary }>('/api/team', { body: { team } });
+  forgetTeamCopies();
+  return r.team;
+}
+export type AdminTeam = TeamSummary & { active: boolean; editable: boolean; form: TeamForm };
+export const adminTeams = () => api<{ teams: AdminTeam[] }>('/api/admin/teams').then((r) => r.teams);
+export const createTeam = (name: string, kit: Kit, id?: string) =>
+  api<{ team: AdminTeam }>('/api/admin/teams', { body: id ? { name, kit, id } : { name, kit } }).then((r) => r.team);
+export const saveTeam = (id: string, form: TeamForm) => api<{ team: AdminTeam }>(`/api/admin/teams/${id}`, { method: 'PUT', body: form }).then((r) => r.team);
+export const setTeamActive = (id: string, active: boolean) => api(`/api/admin/teams/${id}`, { method: 'PATCH', body: { active } });
+export async function uploadTeamLogo(id: string, file: File) {
+  const r = await fetch(`/api/admin/teams/${id}/logo`, { method: 'PUT', headers: { 'content-type': file.type }, body: file });
+  const body = (await r.json().catch(() => ({}))) as { error?: string; logo?: string };
+  if (!r.ok) throw { status: r.status, message: body.error ?? `HTTP ${r.status}` } satisfies ApiError;
+  return body.logo!;
+}
 export const unlockMentor = (pin: string) => api<{ mentorUntil: string | null; accessUntil: string | null }>('/api/mentor', { body: { pin } });
 /** A student signs in: name, then PIN. needNewPin: it was the starting PIN; send it again with their own as newPin. */
 export const signInPerson = (personId: number, pin: string, newPin?: string) =>
