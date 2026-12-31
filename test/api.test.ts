@@ -770,7 +770,7 @@ describe('teams (one ShopTalk for a whole program)', () => {
     const page = await fll('/api/export/judging.html?season=2026-2027');
     expect(page.status).toBe(200);
     expect(page.body).toContain('Arm misses M03 when the battery is low');
-    expect(page.body).toContain('M03 Mission 3');
+    expect(page.body).toContain('M03 Flip the Rock');
     const admin0 = await mentorPhone();
     await admin0('/api/team', { body: { team: 'glow-getters' } });
     // Canva gets published notes only.
@@ -780,14 +780,14 @@ describe('teams (one ShopTalk for a whole program)', () => {
     const rows = (await csv()).split('\r\n');
     expect(rows[0]).toBe('area,row,row_ref,asks,evidence,count,team_members,notebooks,missions,dates');
     expect(rows.find((r) => r.startsWith('Robot Design,Identify,'))).toContain('Arm misses M03 when the battery is low');
-    expect(rows.find((r) => r.startsWith('Robot Design,Identify,'))).toContain('M03 Mission 3');
+    expect(rows.find((r) => r.startsWith('Robot Design,Identify,'))).toContain('M03 Flip the Rock');
     expect(rows).toHaveLength(13); // header, 2 areas × 5 rows, Core Values, trailing newline
     // Published, the website's feed names the mission too.
     const admin = await mentorPhone();
     await admin('/api/team', { body: { team: 'glow-getters' } });
     expect((await admin(`/api/admin/captures/${good.id}/publish`, { method: 'PUT', body: { published: true } })).status).toBe(200);
     const feed = (await phone('10.7.0.6')('/api/public/notebook?season=2026-2027&team=glow-getters')).body;
-    expect(feed.entries.find((e: { id: string }) => e.id === good.id).missions).toEqual([{ code: 'M03', name: 'Mission 3' }]);
+    expect(feed.entries.find((e: { id: string }) => e.id === good.id).missions).toEqual([{ code: 'M03', name: 'Flip the Rock' }]);
   });
   it("FLL Home shows FIRST's newest Challenge Updates; FTC doesn't", async () => {
     const page = (updated: string) => async () =>

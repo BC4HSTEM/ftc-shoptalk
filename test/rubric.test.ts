@@ -36,7 +36,7 @@ describe('FLL kit and judging summary', () => {
     expect(row('identify')).toEqual(['The arm missed M03.']);
     expect(row('iterate')).toEqual(['Gear slipped; we added a stop.', 'Ran it 10 times.']);
     expect(row('communicate')).toEqual(['Gear slipped; we added a stop.']);
-    expect(rd.rows[0].items[0].missions).toEqual(['M03 Mission 3']);
+    expect(rd.rows[0].items[0].missions).toEqual(['M03 Flip the Rock']);
     expect(rd.rows.find((r) => r.row === 'iterate')!.items[1].checked).toBe(false);
     expect(areas.find((a) => a.area === 'innovation-project')!.rows[0].items[0].text).toBe('We interviewed a park ranger.');
     expect(areas.find((a) => a.area === 'core-values')!.rows[0].items.map((i) => i.text)).toEqual(['Helped another team fix their wheel.']);
