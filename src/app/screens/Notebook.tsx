@@ -308,6 +308,12 @@ export function Notebook({ config, me }: { config: PublicConfig; me: Me }) {
               <a href={`/api/admin/export/canva.csv?season=${season}`} download>Bulk Create CSV</a>
               {' · '}
               <a href={`/api/admin/export/notepad.html?season=${season}`} target="_blank" rel="noopener">Notepad to print as PDF</a>
+              {config.team.program === 'FLL' && (
+                <>
+                  {' · '}
+                  <a href={`/api/admin/export/judging-canva.csv?season=${season}`} download>Rubric rows (Bulk Create CSV)</a>
+                </>
+              )}
             </>
           )}
         </p>

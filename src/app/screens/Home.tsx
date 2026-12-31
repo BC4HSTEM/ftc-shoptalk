@@ -15,6 +15,12 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <span className="shoptalk-mark">ShopTalk</span>
       </header>
       {features.gameWatch && <GameBanner />}
+      {config.challengeUpdates && (
+        <a className={`fll-updates${config.challengeUpdates.isNew ? ' new' : ''}`} href={config.challengeUpdates.url} target="_blank" rel="noopener noreferrer">
+          <strong>{config.challengeUpdates.isNew ? '📣 New ' : ''}Challenge Updates from FIRST</strong>
+          <span>Updated {config.challengeUpdates.updated}. Robot game rule changes: read them before you plan a mission.</span>
+        </a>
+      )}
       <h1>Which {(config.words?.robot ?? 'robot').toLowerCase()}?</h1>
       <div className="robot-picker">
         {teamRobots(config.robots).map((r) => (

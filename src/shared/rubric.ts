@@ -162,3 +162,30 @@ export function judgingHtml(areas: JudgingArea[], season: { id: string; name: st
 ${areas.map(section).join('\n')}
 </body></html>`;
 }
+
+/** Columns of the judging Canva file: one row per judged area and rubric row (docs/fll.md). */
+export const JUDGING_CANVA_COLUMNS = ['area', 'row', 'row_ref', 'asks', 'evidence', 'count', 'team_members', 'notebooks', 'missions', 'dates'] as const;
+
+/**
+ * The judging summary as a Canva Bulk Create file: one page per rubric row (and one for Core Values moments).
+ * Give it only reviewed notes (canva.ts reviewedEntries); unchecked AI drafts are left out here too.
+ */
+export function judgingCanvaCsv(areas: JudgingArea[], cell: (v: string | number) => string, bullets: (items: string[]) => string): string {
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+  const rows = areas.flatMap((a) =>
+    a.rows.map((r) => {
+      const items = r.items.filter((i) => i.checked);
+      const dates = uniq(items.map((i) => i.date)).sort();
+      return [
+        a.name, r.name, `${a.name} · ${r.name}`, r.asks ?? '',
+        bullets(items.map((i) => `${i.text} (${i.by}, ${i.date})`)),
+        items.length,
+        uniq(items.map((i) => i.by)).join(', '),
+        uniq(items.map((i) => i.notebook)).join(', '),
+        uniq(items.flatMap((i) => i.missions)).join(', '),
+        dates.length ? (dates.length === 1 ? dates[0] : `${dates[0]} to ${dates[dates.length - 1]}`) : '',
+      ];
+    }),
+  );
+  return [JUDGING_CANVA_COLUMNS.join(','), ...rows.map((r) => r.map(cell).join(','))].join('\r\n') + '\r\n';
+}

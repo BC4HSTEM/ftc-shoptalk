@@ -24,6 +24,8 @@ export type PublicConfig = Pick<ResolvedConfig, 'team' | 'process' | 'robots' | 
   features?: { quests: boolean; gameWatch: boolean };
   /** The kit's words for what a note is filed under (src/shared/kits.ts). */
   words?: { robots: string; robot: string; topics: string; topic: string };
+  /** FLL teams: FIRST's newest Challenge Updates PDF; isNew for three weeks after it changes. */
+  challengeUpdates?: { url: string; updated: string; isNew: boolean } | null;
   team: ResolvedConfig['team'] & { id?: string; logo?: string | null };
 };
 export type { TeamSummary };

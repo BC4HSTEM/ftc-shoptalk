@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { app, type Env } from '../src/worker/index';
 import { checkGame } from '../src/worker/gamewatch';
+import { checkFllUpdates } from '../src/worker/fllupdates';
 import { draftMissed, draftParty, summarizerOn } from '../src/worker/partydraft';
 import { loadConfig } from '../src/shared/config/load';
 import teamConfig from '../shoptalk.config.json';
@@ -770,6 +771,38 @@ describe('teams (one ShopTalk for a whole program)', () => {
     expect(page.status).toBe(200);
     expect(page.body).toContain('Arm misses M03 when the battery is low');
     expect(page.body).toContain('M03 Mission 3');
+    const admin0 = await mentorPhone();
+    await admin0('/api/team', { body: { team: 'glow-getters' } });
+    // Canva gets published notes only.
+    const csv = () => admin0('/api/admin/export/judging-canva.csv?season=2026-2027').then((r) => String(r.body));
+    expect(await csv()).not.toContain('Arm misses M03');
+    await admin0(`/api/admin/captures/${good.id}/publish`, { method: 'PUT', body: { published: true } });
+    const rows = (await csv()).split('\r\n');
+    expect(rows[0]).toBe('area,row,row_ref,asks,evidence,count,team_members,notebooks,missions,dates');
+    expect(rows.find((r) => r.startsWith('Robot Design,Identify,'))).toContain('Arm misses M03 when the battery is low');
+    expect(rows.find((r) => r.startsWith('Robot Design,Identify,'))).toContain('M03 Mission 3');
+    expect(rows).toHaveLength(13); // header, 2 areas × 5 rows, Core Values, trailing newline
+    // Published, the website's feed names the mission too.
+    const admin = await mentorPhone();
+    await admin('/api/team', { body: { team: 'glow-getters' } });
+    expect((await admin(`/api/admin/captures/${good.id}/publish`, { method: 'PUT', body: { published: true } })).status).toBe(200);
+    const feed = (await phone('10.7.0.6')('/api/public/notebook?season=2026-2027&team=glow-getters')).body;
+    expect(feed.entries.find((e: { id: string }) => e.id === good.id).missions).toEqual([{ code: 'M03', name: 'Mission 3' }]);
+  });
+  it("FLL Home shows FIRST's newest Challenge Updates; FTC doesn't", async () => {
+    const page = (updated: string) => async () =>
+      new Response(`<li><a href="https://firstinspires.blob.core.windows.net/fll/challenge/2026-27/fll-challenge-bioglow-updates.pdf" rel="noopener">Challenge Updates (updated ${updated})</a></li>`);
+    const first = await checkFllUpdates(env, page('10/14/26') as typeof fetch, new Date('2026-10-01T00:00:00Z'));
+    expect(first).toMatchObject({ ok: true, changed: true, updated: '10/14/26' });
+    // Same link a month later: not new any more.
+    expect(await checkFllUpdates(env, page('10/14/26') as typeof fetch, new Date('2026-11-01T00:00:00Z'))).toMatchObject({ changed: false });
+    expect((await fll('/api/config')).body.challengeUpdates).toMatchObject({ updated: '10/14/26', isNew: false });
+    await checkFllUpdates(env, page('1/5/27') as typeof fetch);
+    expect((await fll('/api/config')).body.challengeUpdates).toEqual({
+      url: 'https://firstinspires.blob.core.windows.net/fll/challenge/2026-27/fll-challenge-bioglow-updates.pdf', updated: '1/5/27', isNew: true,
+    });
+    expect((await phone('10.7.0.7')('/api/config')).body.challengeUpdates).toBeNull();
+    expect(await checkFllUpdates(env, (async () => new Response('nothing here')) as typeof fetch)).toMatchObject({ ok: false });
   });
   it('a member device cannot switch teams; the website reads a team with ?team=', async () => {
     expect((await fll('/api/team', { body: { team: 'home' } })).status).toBe(403);
