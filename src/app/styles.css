@@ -450,3 +450,7 @@ pre { background: #111a2e; border-radius: 8px; padding: 10px; overflow-x: auto; 
 .fll-updates { display: grid; gap: 4px; margin: 8px 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid #555; color: inherit; text-decoration: none; }
 .fll-updates span { font-size: 0.9rem; opacity: 0.85; }
 .fll-updates.new { border: 2px solid #ffd23f; background: #2a2a14; }
+/* Team editor: the current logo, with Replace and Remove. */
+.logo-upload { display: grid; gap: 8px; justify-items: start; margin-top: 16px; }
+.logo-upload label { display: grid; gap: 4px; }
+.logo-preview { width: 96px; height: 96px; object-fit: contain; border-radius: 12px; background: #fff; padding: 4px; }

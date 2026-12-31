@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminTeams, createTeam, errorText, saveTeam, setTeamActive, switchTeam, uploadTeamLogo, type AdminTeam, type Me } from '../api';
+import { adminTeams, createTeam, errorText, removeTeamLogo, saveTeam, setTeamActive, switchTeam, uploadTeamLogo, type AdminTeam, type Me } from '../api';
 import { KIT_LABELS, KIT_WORDS, KITS, slugFrom, type Kit, type TeamForm } from '../../shared/kits';
 import { TeamBadge } from '../components/TeamBadge';
 import { navigate } from '../router';
@@ -68,6 +68,7 @@ export function AdminTeams({ me, onSwitched }: { me: Me; onSwitched: () => void 
           team={open}
           onSave={(form) => run(() => saveTeam(open.id, form))}
           onLogo={(file) => run(() => uploadTeamLogo(open.id, file))}
+          onRemoveLogo={() => run(() => removeTeamLogo(open.id))}
         />
       )}
 
@@ -100,7 +101,12 @@ export function AdminTeams({ me, onSwitched }: { me: Me; onSwitched: () => void 
 }
 
 /** The settings form for one team. The home team's settings are in shoptalk.config.json, so they show here read-only. */
-function TeamEditor({ team, onSave, onLogo }: { team: AdminTeam; onSave: (f: TeamForm) => Promise<unknown>; onLogo: (f: File) => Promise<unknown> }) {
+function TeamEditor({ team, onSave, onLogo, onRemoveLogo }: {
+  team: AdminTeam;
+  onSave: (f: TeamForm) => Promise<unknown>;
+  onLogo: (f: File) => Promise<unknown>;
+  onRemoveLogo: () => Promise<unknown>;
+}) {
   const [f, setF] = useState<TeamForm>(team.form);
   const [saved, setSaved] = useState(false);
   const words = KIT_WORDS[f.kit];
@@ -176,10 +182,27 @@ function TeamEditor({ team, onSave, onLogo }: { team: AdminTeam; onSave: (f: Tea
           <button type="submit">Save</button> {saved && <span className="hint">Saved.</span>}
         </p>
       )}
-      <label className="logo-upload">
-        Team logo (PNG, JPEG, WebP or SVG, up to 1 MB). The ShopTalk logo stays too.
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => e.target.files?.[0] && void onLogo(e.target.files[0])} />
-      </label>
+      <div className="logo-upload">
+        {team.logo && <img src={team.logo} alt={`${team.name} logo`} className="logo-preview" />}
+        <label>
+          {team.logo ? 'Replace the logo' : 'Team logo'} (PNG, JPEG, WebP or SVG, up to 1 MB). The ShopTalk logo stays too.
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            onChange={(e) => {
+              const input = e.currentTarget;
+              const file = input.files?.[0];
+              // Clear it so picking the same file again (after a mix-up) still uploads.
+              if (file) void onLogo(file).finally(() => (input.value = ''));
+            }}
+          />
+        </label>
+        {team.logo && (
+          <button type="button" className="link" onClick={() => void onRemoveLogo()}>
+            Remove logo
+          </button>
+        )}
+      </div>
     </form>
   );
 }
