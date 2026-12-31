@@ -347,11 +347,16 @@ describe('Game Watch', () => {
 describe('PARTY drafts (summarizer plug-in)', () => {
   const on = loadConfig({ ...teamConfig, privacy: { ...teamConfig.privacy, cloudAiAllowed: true }, plugins: { ...teamConfig.plugins, summarizer: { type: 'workers-ai' } } });
   const id = 'draft-test-1';
+  // Drafts are made only for someone whose parent consent is ticked on the roster.
+  let author = 0;
+  beforeAll(async () => {
+    author = (await env.DB.prepare("INSERT INTO roster (name, role, ai_consent) VALUES ('Drafty', 'student', 1) RETURNING id").first<{ id: number }>())!.id;
+  });
   const seed = (transcript: string) =>
     env.DB.prepare(
       `INSERT OR REPLACE INTO captures (id, robot_id, subsystem_id, step_id, author, author_id, captured_at, session_date, season, track, note, has_audio, photo_count, transcript)
-       VALUES (?, 'green', 'intake', 'pinpoint', 'Sam', NULL, '2026-12-13T20:00:00Z', '2026-12-13', '2026-2027', 'build', NULL, 1, 0, ?)`,
-    ).bind(id, transcript).run();
+       VALUES (?, 'green', 'intake', 'pinpoint', 'Drafty', ?, '2026-12-13T20:00:00Z', '2026-12-13', '2026-2027', 'build', NULL, 1, 0, ?)`,
+    ).bind(id, author, transcript).run();
   const row = () => env.DB.prepare('SELECT party, party_flags, party_model, party_error FROM captures WHERE id = ?').bind(id).first<Record<string, string | null>>();
   const ids = on.process.steps.map((s) => s.id);
   let sent = '';
@@ -362,6 +367,15 @@ describe('PARTY drafts (summarizer plug-in)', () => {
     expect(summarizerOn(off, { DB: env.DB, AI: ai('') })).toBeNull();
     expect(summarizerOn(on, { DB: env.DB })).toBeNull();
     expect(summarizerOn(on, { DB: env.DB, AI: ai('') })).toBe('@cf/openai/gpt-oss-120b');
+  });
+  it('makes no draft for someone whose parent consent is not ticked', async () => {
+    await seed('intake jammed so we widened the gap from three to four centimeters');
+    await env.DB.prepare('UPDATE roster SET ai_consent = 0 WHERE id = ?').bind(author).run();
+    let asked = false;
+    await draftParty({ DB: env.DB, AI: { run: async () => ((asked = true), { response: '{}' }) } as unknown as Ai }, on, id);
+    expect(asked).toBe(false);
+    expect((await row())!.party).toBeNull();
+    await env.DB.prepare('UPDATE roster SET ai_consent = 1 WHERE id = ?').bind(author).run();
   });
   it('sends only the words, saves the draft and flags numbers the builder never said', async () => {
     await seed('intake jammed so we widened the gap from 3 to 4 centimeters and 9 of 10 went through');
@@ -762,5 +776,27 @@ describe('teams (one ShopTalk for a whole program)', () => {
     const web = phone('10.7.0.5');
     expect((await web('/api/public/notebook?team=glow-getters')).body).toMatchObject({ teamId: 'glow-getters', team: 'Glow Getters' });
     expect((await web('/api/public/notebook?team=nope')).status).toBe(404);
+  });
+  it("a team mentor signs in with their own PIN and runs their team, but not the program", async () => {
+    const admin = await mentorPhone();
+    await admin('/api/team', { body: { team: 'glow-getters' } });
+    const kay = (await admin('/api/admin/roster', { body: { name: 'Kay', role: 'mentor' } })).body.person;
+    // No starting PIN for mentors: students know it.
+    expect((await fll('/api/signin', { body: { personId: kay.id, pin: '246810' } })).body.error).toMatch(/own PIN/);
+    const { pin } = (await admin(`/api/admin/roster/${kay.id}/mentor-pin`, { method: 'POST' })).body;
+    expect(pin).toMatch(/^\d{6}$/);
+    expect((await fll('/api/signin', { body: { personId: kay.id, pin } })).body).toMatchObject({ ok: true, needNewPin: false });
+    expect((await fll('/api/me')).body).toMatchObject({ role: 'mentor', admin: false, person: { name: 'Kay' } });
+    const roster = await fll('/api/admin/roster');
+    expect(roster.status).toBe(200);
+    const zuri = roster.body.people.find((p: { name: string }) => p.name === 'Zuri');
+    expect(zuri.aiConsent).toBe(false);
+    expect((await fll(`/api/admin/roster/${zuri.id}`, { method: 'PATCH', body: { aiConsent: true } })).body.person.aiConsent).toBe(true);
+    expect((await fll('/api/admin/teams')).status).toBe(403);
+    expect((await fll('/api/admin/alumni')).status).toBe(403);
+    expect((await fll('/api/team', { body: { team: 'home' } })).status).toBe(403);
+    // A mentor PIN only works on its own team's devices.
+    await admin('/api/team', { body: { team: 'home' } });
+    expect((await admin('/api/admin/roster')).body.people.some((p: { name: string }) => p.name === 'Kay')).toBe(false);
   });
 });

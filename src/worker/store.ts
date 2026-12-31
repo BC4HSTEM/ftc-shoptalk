@@ -14,7 +14,7 @@ export function d1AuthStore(db: D1Database): AuthStore {
         // A personal-PIN unlock carries the person's current areas: none once their PIN is removed or they are hidden.
         .prepare(
           `SELECT s.team_id AS teamId, s.expires_at AS expiresAt, s.mentor_until AS mentorUntil, s.access_until AS accessUntil,
-                  CASE WHEN r.active = 1 AND r.pin_hash IS NOT NULL THEN r.areas END AS accessAreas, r.name AS accessName, s.access_person AS accessPerson
+                  CASE WHEN r.active = 1 AND r.pin_hash IS NOT NULL THEN r.areas END AS accessAreas, r.name AS accessName, s.access_person AS accessPerson, r.role AS accessRole
            FROM sessions s LEFT JOIN roster r ON r.id = s.access_person
            WHERE s.token_hash = ?`,
         )
@@ -29,9 +29,9 @@ export function d1AuthStore(db: D1Database): AuthStore {
     },
     async signInPerson(id, teamId) {
       return db
-        .prepare("SELECT id, pin_hash AS pinHash FROM roster WHERE id = ? AND team_id = ? AND active = 1 AND role = 'student'")
+        .prepare('SELECT id, pin_hash AS pinHash, role FROM roster WHERE id = ? AND team_id = ? AND active = 1')
         .bind(id, teamId)
-        .first<{ id: number; pinHash: string | null }>();
+        .first<{ id: number; pinHash: string | null; role: 'student' | 'mentor' }>();
     },
     async startingPinHash(teamId) {
       const row = await db.prepare("SELECT value FROM team_values WHERE team_id = ? AND key = 'starting_pin_hash'").bind(teamId).first<{ value: string }>();

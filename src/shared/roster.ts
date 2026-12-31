@@ -33,8 +33,8 @@ const githubLogin = z
 
 export const NewPersonSchema = z.object({ name, role: z.enum(ROLES).default('student') });
 export const PersonPatchSchema = z
-  .object({ name, role: z.enum(ROLES), active: z.boolean(), areas: z.array(z.enum(AREAS)), githubLogin })
+  .object({ name, role: z.enum(ROLES), active: z.boolean(), areas: z.array(z.enum(AREAS)), githubLogin, aiConsent: z.boolean() })
   .partial()
-  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active, areas, githubLogin');
+  .refine((p) => Object.keys(p).length > 0, 'Send at least one of name, role, active, areas, githubLogin, aiConsent');
 
 export const issues = (e: z.ZodError) => e.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message));

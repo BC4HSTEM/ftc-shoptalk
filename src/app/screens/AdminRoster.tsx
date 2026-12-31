@@ -5,6 +5,7 @@ import {
   adminSessions,
   endSession,
   errorText,
+  giveMentorPin,
   lockMentor,
   resetPersonPin,
   setStartingPin,
@@ -20,6 +21,7 @@ import { navigate } from '../router';
 /** Mentors: who can be picked on the capture screen, and which phones have joined. */
 export function AdminRoster({ onLocked }: { onLocked: () => void }) {
   const [people, setPeople] = useState<AdminPerson[]>([]);
+  const [shownPin, setShownPin] = useState<{ name: string; pin: string } | null>(null);
   const [sessions, setSessions] = useState<PhoneSession[]>([]);
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('student');
@@ -135,6 +137,18 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
         A student's PIN can also open some mentor jobs: tick them, and it opens only those, for 12 hours each time they sign in.
       </p>
 
+      {shownPin && (
+        <div className="pin-shown" role="status">
+          <p>
+            <strong>{shownPin.name}'s mentor PIN: <span className="pin">{shownPin.pin}</span></strong>
+          </p>
+          <p className="hint small">
+            Give it to {shownPin.name} privately; it isn't shown again. They sign in at Home › Sign in with my PIN: tap their name, then
+            this PIN. It opens this team's mentor pages for 12 hours each time.
+          </p>
+          <button className="secondary" onClick={() => setShownPin(null)}>Done</button>
+        </div>
+      )}
       <ul className="roster">
         {people.map((p) => (
           <li key={p.id} className={p.active ? '' : 'hidden-person'}>
@@ -150,6 +164,16 @@ export function AdminRoster({ onLocked }: { onLocked: () => void }) {
             <button className="link" onClick={() => void run(() => updatePerson(p.id, { active: !p.active }))}>
               {p.active ? 'Hide' : 'Show'}
             </button>
+            {p.active && (
+              <label className="consent" title="AI drafts of PARTY notes are made only for people whose parent consent is ticked">
+                <input type="checkbox" checked={p.aiConsent} onChange={() => void run(() => updatePerson(p.id, { aiConsent: !p.aiConsent }))} /> AI consent
+              </label>
+            )}
+            {p.role === 'mentor' && p.active && (
+              <button className="link" onClick={() => void run(async () => setShownPin(await giveMentorPin(p.id)))}>
+                {p.hasPin ? 'New mentor PIN' : 'Give mentor PIN'}
+              </button>
+            )}
             {p.role === 'student' && p.active && (
               <div className="pin-areas">
                 {AREAS.map((a) => (
