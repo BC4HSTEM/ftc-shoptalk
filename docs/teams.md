@@ -27,6 +27,24 @@ Anyone unlocked with the **mentor PIN** is a program admin. Under **Home → Tea
 - **Hide** a team from the team picker. Its notes and roster are kept.
 - **Work on this team**: switch this device to another team, to set up its roster and starting PIN.
 
+## Team mentors
+
+A coach or mentor of one team doesn't need the program's mentor PIN:
+
+1. A program admin (or another mentor of that team) adds them to the team's roster as a **mentor**.
+2. On **Team roster**, tap **Give mentor PIN**. Their own 6-digit PIN is shown once: give it to them privately.
+3. They sign in at **Home › Sign in with my PIN**: tap their name under Mentors, then type the PIN.
+
+That opens every mentor page of their team (roster, starting PIN, publishing, exports) for 12 hours, never another team's
+and never the program pages (Teams, Alumni entries). Mentors never use the students' starting PIN. **New mentor PIN** replaces
+a lost one and signs out devices that used the old one.
+
+## Parent consent for AI drafts
+
+Each person on the roster has an **AI consent** tick. AI drafts of PARTY notes are made only for notes by someone ticked; a
+mentor ticks it once a parent has agreed. The home team's people started ticked, because their parents agreed before this
+existed. New people start unticked.
+
 ## The home team
 
 The team in `shoptalk.config.json` is the **home** team (id `home`). Its settings stay in that file, and it keeps the

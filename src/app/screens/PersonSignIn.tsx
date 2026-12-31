@@ -58,6 +58,7 @@ export function PersonSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   const students = people?.filter((p) => p.role === 'student') ?? [];
+  const mentors = people?.filter((p) => p.role === 'mentor') ?? [];
   const digits = { inputMode: 'numeric' as const, pattern: '[0-9]*', autoComplete: 'off', autoCorrect: 'off', maxLength: 12 };
 
   return (
@@ -76,8 +77,20 @@ export function PersonSignIn({ onSignedIn }: { onSignedIn: () => void }) {
               </button>
             ))}
           </div>
+          {mentors.length > 0 && (
+            <>
+              <h2 className="label">Mentors</h2>
+              <div className="chips">
+                {mentors.map((p) => (
+                  <button key={p.id} className="chip" onClick={() => pick(p)}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <p className="hint">
-            Mentor? <button className="link" onClick={() => setStep('mentor')}>Use the mentor PIN</button>
+            Program admin? <button className="link" onClick={() => setStep('mentor')}>Use the mentor PIN</button>
           </p>
         </>
       )}

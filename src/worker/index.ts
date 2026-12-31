@@ -6,7 +6,7 @@ import rawConfig from '../../shoptalk.config.json';
 import { acronym, loadConfig } from '../shared/config/load';
 import { isSessionDate, parseCapture, sessionDate } from '../shared/capture';
 import { issues, NewPersonSchema, PersonPatchSchema, type RosterPerson } from '../shared/roster';
-import { join, lockMentor, PIN_DIGITS, SESSION_COOKIE, sha256, signIn, signOut, startingPinHash, unlockMentor, whoIs, type Who } from './auth';
+import { join, lockMentor, newPin, personPinHash, PIN_DIGITS, SESSION_COOKIE, sha256, signIn, signOut, startingPinHash, unlockMentor, whoIs, type Who } from './auth';
 import { areaForAdminPath, cleanAreas } from '../shared/access';
 import { d1AuthStore } from './store';
 import { commitToRow, IngestSchema, robotForBranch, type CommitRow } from '../shared/commits';
@@ -104,6 +104,10 @@ app.use('/api/*', async (c, next) => {
   // /api/alumni/* checks its own sign-in (src/worker/alumni.ts): alumni don't join the team.
   if (ingest || OPEN.has(path) || path.startsWith('/api/public/') || path.startsWith('/api/alumni/') || /^\/api\/teams\/[^/]+\/logo$/.test(path)) return next();
   if (!who) return fail(c, { status: 401, error: 'Join the team on this phone first.' });
+  // Alumni and teams belong to the whole program: program admins (mentor PIN) only, not a team mentor.
+  if ((path.startsWith('/api/admin/alumni') || path.startsWith('/api/admin/teams')) && !who.admin) {
+    return fail(c, { status: 403, error: 'Program admins only: unlock with the mentor PIN.' });
+  }
   if (path.startsWith('/api/admin/') && who.role !== 'mentor') {
     // A personal PIN opens only the areas a mentor gave that person (src/shared/access.ts).
     const area = areaForAdminPath(path);
@@ -122,6 +126,7 @@ app.get('/api/me', async (c) => {
     joined: Boolean(who),
     team: who ? summary(team(c)) : null,
     role: who?.role ?? null,
+    admin: Boolean(who?.admin),
     mentorUntil: who?.mentorUntil ?? null,
     areas: who?.areas ?? [],
     accessUntil: who?.accessUntil ?? null,
@@ -348,12 +353,13 @@ app.delete('/api/mentor', async (c) => {
 const ROSTER_COLS = "id, name, role, active = 1 AS active";
 const toPerson = (r: Record<string, unknown>): RosterPerson => ({ id: Number(r.id), name: String(r.name), role: r.role as RosterPerson['role'], active: Boolean(r.active) });
 /** Mentors also see who has a personal PIN and which areas it opens (never the PIN: only its hash is stored). */
-const ADMIN_ROSTER_COLS = `${ROSTER_COLS}, pin_hash IS NOT NULL AS hasPin, areas, github_login AS githubLogin`;
+const ADMIN_ROSTER_COLS = `${ROSTER_COLS}, pin_hash IS NOT NULL AS hasPin, areas, github_login AS githubLogin, ai_consent = 1 AS aiConsent`;
 const toAdminPerson = (r: Record<string, unknown>) => ({
   ...toPerson(r),
   hasPin: Boolean(r.hasPin),
   areas: cleanAreas(r.areas),
   githubLogin: typeof r.githubLogin === 'string' ? r.githubLogin : null,
+  aiConsent: Boolean(r.aiConsent),
 });
 
 /** Names to pick from on the capture screen: active people only. */
@@ -410,7 +416,7 @@ app.patch('/api/admin/roster/:id', async (c) => {
   try {
     const row = await c.env.DB.prepare(
       `UPDATE roster SET name = COALESCE(?, name), role = COALESCE(?, role), active = COALESCE(?, active), areas = COALESCE(?, areas),
-              github_login = CASE WHEN ? THEN ? ELSE github_login END
+              github_login = CASE WHEN ? THEN ? ELSE github_login END, ai_consent = COALESCE(?, ai_consent)
        WHERE id = ? AND team_id = ? RETURNING ${ADMIN_ROSTER_COLS}`,
     )
       .bind(
@@ -420,6 +426,7 @@ app.patch('/api/admin/roster/:id', async (c) => {
         p.areas ? JSON.stringify(cleanAreas(p.areas)) : null,
         p.githubLogin === undefined ? 0 : 1,
         p.githubLogin || null,
+        p.aiConsent === undefined ? null : p.aiConsent ? 1 : 0,
         id,
         tid(c),
       )
@@ -464,6 +471,24 @@ app.delete('/api/admin/roster/:id/pin', async (c) => {
     c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
   ]);
   return c.json({ ok: true });
+});
+
+/**
+ * Mentors: give a mentor on this team's roster their own PIN (a new one each time; the old one stops working). It is
+ * shown once. Mentors never use the starting PIN, which students know. With it they sign in as a mentor of this team.
+ */
+app.post('/api/admin/roster/:id/mentor-pin', async (c) => {
+  const id = Number(c.req.param('id'));
+  const person = await c.env.DB.prepare("SELECT id, name FROM roster WHERE id = ? AND team_id = ? AND active = 1 AND role = 'mentor'")
+    .bind(id, tid(c))
+    .first<{ id: number; name: string }>();
+  if (!person) return fail(c, { status: 404, error: 'No active mentor with that id on this team. Make them a mentor first.' });
+  const pin = newPin();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE roster SET pin_hash = ? WHERE id = ?').bind(await personPinHash(id, pin), id),
+    c.env.DB.prepare('UPDATE sessions SET access_person = NULL, access_until = NULL WHERE access_person = ?').bind(id),
+  ]);
+  return c.json({ ok: true, name: person.name, pin });
 });
 
 /** Joined phones, so a mentor can sign out a lost or shared phone. The id is the stored hash, not the cookie. */

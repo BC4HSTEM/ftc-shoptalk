@@ -92,6 +92,8 @@ export function App() {
   }
   if (first === 'admin') {
     if (me.role !== 'mentor') return <MentorUnlock onUnlocked={() => void refreshMe()} />;
+    // Teams and alumni belong to the whole program: a team mentor unlocks them with the mentor PIN.
+    if ((second === 'teams' || second === 'alumni') && !me.admin) return <MentorUnlock onUnlocked={() => void refreshMe()} />;
     if (second === 'qr') return <AdminQr config={config} />;
     if (second === 'roster') return <AdminRoster onLocked={() => void refreshMe()} />;
     if (second === 'listen') return <Listen />;

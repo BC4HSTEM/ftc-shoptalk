@@ -39,10 +39,14 @@ export async function draftParty(
 ): Promise<void> {
   const model = summarizerOn(config, env);
   if (!model) return;
-  const row = await env.DB.prepare('SELECT note, transcript, party_checked_by FROM captures WHERE id = ?')
+  const row = await env.DB.prepare(
+    `SELECT c.note, c.transcript, c.party_checked_by, COALESCE(r.ai_consent, 0) AS consent
+       FROM captures c LEFT JOIN roster r ON r.id = c.author_id WHERE c.id = ?`,
+  )
     .bind(captureId)
-    .first<{ note: string | null; transcript: string | null; party_checked_by: string | null }>();
+    .first<{ note: string | null; transcript: string | null; party_checked_by: string | null; consent: number }>();
   if (!row || row.party_checked_by) return; // a student's checked entry is never redrafted
+  if (!row.consent) return; // no AI draft until a mentor ticks this person's parent consent on the roster
   const source = draftSource(row.note, row.transcript);
   if (source.length < 20) return; // too little to sort
   const started = now();
@@ -91,11 +95,11 @@ export async function draftMissed(env: Env, config: ResolvedConfig, teamId = 'ho
   if (!summarizerOn(config, env)) return 0;
   const stale = new Date(Date.parse(now()) - STALE_DRAFT_MS).toISOString();
   const { results } = await env.DB.prepare(
-    `SELECT id FROM captures
-      WHERE team_id = ? AND party IS NULL AND party_error IS NULL AND party_checked_by IS NULL
-        AND (party_at IS NULL OR party_at < ?)
-        AND length(coalesce(note, '') || coalesce(transcript, '')) >= 20
-      ORDER BY received_at DESC LIMIT ?`,
+    `SELECT c.id FROM captures c JOIN roster r ON r.id = c.author_id AND r.ai_consent = 1
+      WHERE c.team_id = ? AND c.party IS NULL AND c.party_error IS NULL AND c.party_checked_by IS NULL
+        AND (c.party_at IS NULL OR c.party_at < ?)
+        AND length(coalesce(c.note, '') || coalesce(c.transcript, '')) >= 20
+      ORDER BY c.received_at DESC LIMIT ?`,
   )
     .bind(teamId, stale, limit)
     .all<{ id: string }>();

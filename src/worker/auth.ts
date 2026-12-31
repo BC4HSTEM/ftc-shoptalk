@@ -38,12 +38,15 @@ export interface SessionRow {
   accessName?: string | null;
   /** Whose personal PIN unlocked this phone (null: none). */
   accessPerson?: number | null;
+  /** That person's roster role: a team mentor signed in gets mentor mode for their team. */
+  accessRole?: string | null;
 }
 
 /** A student about to sign in: their own PIN's hash, or null while they still use the starting PIN. */
 export interface SignInPerson {
   id: number;
   pinHash: string | null;
+  role?: 'student' | 'mentor';
 }
 
 /** Storage the rules need. D1 in production (see store.ts), a Map in tests. */
@@ -54,7 +57,7 @@ export interface AuthStore {
   getSession(tokenHash: string): Promise<SessionRow | null>;
   touchSession(tokenHash: string, now: string): Promise<void>;
   setMentorUntil(tokenHash: string, until: string | null): Promise<void>;
-  /** An active student on that team's roster, or null (hidden, a mentor, another team's, or no such id). */
+  /** An active person on that team's roster, or null (hidden, another team's, or no such id). */
   signInPerson(id: number, teamId: string): Promise<SignInPerson | null>;
   /** The hash of that team's starting PIN (startingPinHash), or null until a mentor sets one. */
   startingPinHash(teamId: string): Promise<string | null>;
@@ -73,6 +76,11 @@ export interface AuthStore {
 export interface Who {
   /** The team this device joined (src/shared/teams.ts). */
   team: string;
+  /**
+   * A program admin: unlocked with the mentor PIN. Admins add and edit teams and switch between them. A team mentor
+   * (signed in with their own PIN) is a mentor on their team only.
+   */
+  admin?: boolean;
   /** Every joined phone is a member; mentor while the PIN unlock lasts. */
   role: 'member' | 'mentor';
   mentorUntil: string | null;
@@ -207,20 +215,22 @@ export async function whoIs(store: AuthStore, token: string | undefined, now: Da
   await store.touchSession(hash, now.toISOString());
   const team = s.teamId || 'home';
   const mentor = s.mentorUntil !== null && s.mentorUntil > now.toISOString();
-  if (mentor) return { team, role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null, person: null };
+  if (mentor) return { team, admin: true, role: 'mentor', mentorUntil: s.mentorUntil, areas: [...AREAS], accessUntil: null, accessName: null, person: null };
   // accessAreas is null once the person is hidden or their PIN is removed: then the unlock is over.
   const signedIn = Boolean(s.accessUntil && s.accessUntil > now.toISOString() && s.accessAreas != null && s.accessPerson != null);
   return signedIn
     ? {
         team,
-        role: 'member',
+        admin: false,
+        // A team mentor's own PIN opens every mentor page of their team, never the program admin ones.
+        role: s.accessRole === 'mentor' ? 'mentor' : 'member',
         mentorUntil: null,
-        areas: cleanAreas(s.accessAreas),
+        areas: s.accessRole === 'mentor' ? [...AREAS] : cleanAreas(s.accessAreas),
         accessUntil: s.accessUntil!,
         accessName: s.accessName ?? null,
         person: { id: s.accessPerson!, name: s.accessName ?? '' },
       }
-    : { team, role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
+    : { team, admin: false, role: 'member', mentorUntil: null, areas: [], accessUntil: null, accessName: null, person: null };
 }
 
 /**
@@ -281,6 +291,8 @@ export async function signIn(
     return { ok: true, needNewPin: false, accessUntil: until };
   };
   if (person.pinHash) return sameHash(await personPinHash(person.id, opts.typed), person.pinHash) ? signInAs() : wrong();
+  // Students know the starting PIN, so a mentor never uses it: a program admin or team mentor gives them their own.
+  if (person.role === 'mentor') return { ok: false, status: 401, error: 'Mentors sign in with their own PIN. Ask a program admin to give you one on the Team roster page.' };
 
   const starting = await store.startingPinHash(who.team);
   if (!starting) return { ok: false, status: 503, error: "A mentor hasn't set the team's starting PIN yet. Ask one to set it on the Team roster page." };

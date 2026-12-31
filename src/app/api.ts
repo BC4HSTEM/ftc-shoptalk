@@ -74,6 +74,8 @@ export type Me = {
   /** The team this device joined. */
   team?: TeamSummary | null;
   role: 'member' | 'mentor' | null;
+  /** A program admin (mentor PIN): adds and edits teams, sees every team. */
+  admin?: boolean;
   mentorUntil: string | null;
   /** Mentor areas this phone may use: all for a mentor, the ticked ones after a personal PIN (src/shared/access.ts). */
   areas: Area[];
@@ -174,15 +176,17 @@ export const setAuthor = (p: Person | null) => (p ? localStorage.setItem(AUTHOR_
 
 // ---------------------------------------------------------------- mentors
 
-export type AdminPerson = RosterPerson & { hasPin: boolean; areas: Area[]; githubLogin: string | null };
+export type AdminPerson = RosterPerson & { hasPin: boolean; areas: Area[]; githubLogin: string | null; aiConsent: boolean };
 export type PhoneSession = {
   id: string; label: string | null; createdAt: string; lastSeen: string; mentorUntil: string | null;
   accessUntil: string | null; accessName: string | null; current: boolean;
 };
 
+/** Mentors: a new PIN of their own for a mentor on this team's roster, shown once. */
+export const giveMentorPin = (id: number) => api<{ name: string; pin: string }>(`/api/admin/roster/${id}/mentor-pin`, { method: 'POST' });
 export const adminRoster = () => api<{ people: AdminPerson[] }>('/api/admin/roster').then((r) => r.people);
 export const addPerson = (name: string, role: Role) => api<{ person: AdminPerson }>('/api/admin/roster', { body: { name, role } });
-export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active' | 'areas'>> & { githubLogin?: string }) =>
+export const updatePerson = (id: number, patch: Partial<Pick<AdminPerson, 'name' | 'role' | 'active' | 'areas' | 'aiConsent'>> & { githubLogin?: string }) =>
   api<{ person: AdminPerson }>(`/api/admin/roster/${id}`, { method: 'PATCH', body: patch });
 /** Back to the team's starting PIN: they choose a new one next time they sign in. */
 export const resetPersonPin = (id: number) => api(`/api/admin/roster/${id}/pin`, { method: 'DELETE' });

@@ -34,7 +34,7 @@ async function body(c: C): Promise<Record<string, unknown> | null> {
 }
 
 /** Program admins: phones unlocked with the mentor PIN. */
-const isAdmin = (c: C) => (c.get('who') as Who | undefined)?.role === 'mentor';
+const isAdmin = (c: C) => Boolean((c.get('who') as Who | undefined)?.admin);
 
 export function registerTeamRoutes(
   app: Hono<AppEnv>,

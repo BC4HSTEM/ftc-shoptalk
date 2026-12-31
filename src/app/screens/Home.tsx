@@ -58,11 +58,12 @@ export function Home({ config, me }: { config: PublicConfig; me: Me }) {
         <button className="link" onClick={() => navigate('/admin/qr')}>Print QR labels</button>
         <button className="link" onClick={() => navigate('/admin/listen')}>Practice listener</button>
         <button className="link" onClick={() => navigate('/admin/members')}>Team profiles</button>
-        <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>
-        {me.role === 'mentor' && <button className="link" onClick={() => navigate('/admin/teams')}>Teams</button>}
+        {me.admin && <button className="link" onClick={() => navigate('/admin/alumni')}>Alumni entries</button>}
+        {me.admin && <button className="link" onClick={() => navigate('/admin/teams')}>Teams</button>}
+        {!me.person && me.role !== 'mentor' && <button className="link" onClick={() => navigate('/unlock?back=/')}>Sign in with my PIN</button>}
       </nav>
       <p className="note">
-        {me.role === 'mentor' ? 'Mentor mode is on for this phone. ' : ''}
+        {me.role === 'mentor' ? (me.admin ? 'Program admin mode is on for this device. ' : `${me.person?.name ?? 'A mentor'} is signed in as a mentor. `) : ''}
         {me.role !== 'mentor' && me.areas?.length > 0 && (
           <>
             {me.accessName ? `${me.accessName}'s PIN` : 'A PIN'} is on for this phone: {me.areas.map((a) => AREA_LABELS[a]).join(', ')}.{' '}
